@@ -2,6 +2,8 @@
 //  gauss-steps · Gaussian elimination, step by step, for Typst
 //
 //  Public functions:
+//    · row-ops(..ops, ...)        — an arrow (or `~`) carrying any number of row
+//        operations, above and below, for chains of matrices written by hand.
 //    · gauss(rows, ...)           — row-reduces a matrix (optionally augmented)
 //        to echelon form and draws the whole chain of matrices joined by `~`,
 //        with the row operations written over each step. For a linear system it
@@ -171,9 +173,10 @@
 //   (kind: "swap",  a: i, b: j)                 Fᵢ ↔ Fⱼ
 //   (kind: "scale", row: i, k: frac)            Fᵢ → k·Fᵢ
 //   (kind: "comb",  row: i, a: frac, src: r, b: frac)   Fᵢ → a·Fᵢ + b·Fᵣ
+//   (kind: "prop",  row: i, src: r, k: frac)    Fᵢ = k·Fᵣ (row i becomes zero)
 // Row indices are 0-based. Each step's operations are applied in order, and
 // none of them reads a row modified earlier in the same step.
-#let _eliminate(M0, ncoef, style: "integer", simplify: true) = {
+#let _eliminate(M0, ncoef, style: "integer", simplify: true, proportional: true) = {
   assert(style in ("integer", "fraction"),
     message: "gauss-steps: `style` must be \"integer\" or \"fraction\", got " + repr(style))
   let M = M0
@@ -216,6 +219,16 @@
     for i in range(r + 1, M.len()) {
       let a = M.at(i).at(c)
       if _fzero(a) { continue }
+      // Shortcut: a row that is a multiple of the pivot row is annotated
+      // "Fᵢ = k·Fᵣ" and becomes a zero row.
+      if proportional {
+        let k = _fdiv(a, piv)
+        if M.at(i) == _row-scale(k, M.at(r)) {
+          M.at(i) = M.at(i).map(_ => (0, 1))
+          ops.push((kind: "prop", row: i, src: r, k: k))
+          continue
+        }
+      }
       let (A, B) = if style == "integer" and _fint(piv) and _fint(a) {
         // Fᵢ → (p/g)·Fᵢ − (a/g)·Fᵣ, with the coefficient of Fᵢ positive.
         let g = _gcd(piv.at(0), a.at(0))
@@ -353,6 +366,10 @@
       (if k.at(0) < 0 { "-" } else { "" }) + _coef-str((calc.abs(k.at(0)), k.at(1))) + R
     }
     R + " -> " + rhs
+  } else if op.kind == "prop" {
+    let k = op.k
+    let sign = if k.at(0) < 0 { "-" } else { "" }
+    _rowname(name, op.row) + " = " + sign + _coef-str((calc.abs(k.at(0)), k.at(1))) + _rowname(name, op.src)
   } else {
     let R = _rowname(name, op.row)
     let S = _rowname(name, op.src)
@@ -369,19 +386,79 @@
   let ncols = M.at(0).len()
   let rows = M.map(R => R.map(_fnum))
   let aug = if ncoef < ncols { (augment: (vline: ncoef, stroke: 0.6pt + color)) } else { (:) }
-  math.equation(block: false, math.display(math.mat(delim: "(", ..aug, ..rows)))
+  math.mat(delim: "(", ..aug, ..rows)
 }
 
-// The connector between two matrices: the operations over a `~`, vertically
-// centered on the `~` (an invisible copy of the operations sits below it).
-#let _connector(ops, name, color) = {
-  let lines = ops.map(op => text(0.72em, fill: color, eval(_op-str(op, name), mode: "math")))
-  let column = stack(dir: ttb, spacing: 0.35em, ..lines)
-  stack(dir: ttb, spacing: 0.3em,
-    align(center, column),
-    align(center, $tilde$),
-    align(center, hide(column)),
-  )
+/// An arrow (or `~`) carrying any number of row operations, for chains of
+/// matrices written by hand — like `xarrow(top, opposite: bottom)`, but with as
+/// many operations as needed. The arrow stretches to fit them. Use it inside
+/// math, between two matrices:
+///
+/// ```typ
+/// $ mat(...) #row-ops($F_2 -> F_2 - F_1$, $F_3 -> F_3 - 2F_1$, $F_4 -> F_4 - F_1$) mat(...) $
+/// ```
+///
+/// - ops (content): the operations, in order (math content or text).
+/// - above (auto, int): how many go above the arrow; the rest go below. `auto`
+///   puts the first half above (rounding up), so two operations sit one over and
+///   one under, as with `xarrow(…, opposite: …)`.
+/// - symbol (str): `"arrow"` (default) or `"tilde"` (`~`).
+/// - color (none, color): color of the operations (default: inherited).
+/// - size (ratio): size of the operations relative to the surrounding text
+///   (default `75%`). They keep the normal spacing around `→` and `−`.
+/// - gap (length): vertical space between stacked operations (default `0.3em`).
+#let row-ops(..ops, above: auto, symbol: "arrow", color: none, size: 75%, gap: 0.3em) = {
+  assert(ops.named().len() == 0, message: "row-ops: unknown named argument " + repr(ops.named().keys()))
+  let lines = ops.pos()
+  assert(above == auto or (type(above) == int and above >= 0 and above <= lines.len()),
+    message: "row-ops: `above` must be auto or an integer between 0 and the number of operations.")
+  assert(type(size) == ratio and size > 0%, message: "row-ops: `size` must be a positive ratio, e.g. 75%.")
+  assert(symbol in ("arrow", "tilde"), message: "row-ops: `symbol` must be \"arrow\" or \"tilde\", got " + repr(symbol))
+  let ntop = if above == auto { calc.ceil(lines.len() / 2) } else { above }
+  // Each operation in display style (normal spacing around → and −), scaled
+  // down with the text size, so every line keeps the same size however many
+  // there are.
+  let styled = lines.map(l => {
+    let l = if color == none { l } else { text(fill: color, l) }
+    text(size: size * 1em, math.display(l))
+  })
+  let column(ls) = if ls.len() == 0 { none } else {
+    math.display(math.vec(delim: none, gap: gap, ..ls))
+  }
+  let top = column(styled.slice(0, ntop))
+  let bottom = column(styled.slice(ntop))
+  let base = if symbol == "arrow" {
+    math.stretch(sym.arrow.r, size: 100% + 0.9em)
+  } else {
+    math.limits(math.class("relation", sym.tilde.op))
+  }
+  math.attach(base, t: top, b: bottom)
+}
+
+// The connector between two matrices drawn by `gauss`.
+#let _connector(ops, name, color, connector) = row-ops(
+  ..ops.map(op => eval(_op-str(op, name), mode: "math")),
+  symbol: connector, color: color,
+)
+
+// The echelon "staircase" of a matrix as a pavemat path: from the top-left
+// corner, `S` steps down one row and `D` one column right, running under each
+// pivot. Works with any matrix in echelon form produced by `_eliminate`.
+#let _pave(E, nrows) = {
+  let s = ""
+  let x = 0
+  let pivot-of = (:)
+  for (r, c) in E.pivots { pivot-of.insert(str(r), c) }
+  for i in range(nrows) {
+    let c = pivot-of.at(str(i), default: none)
+    if c != none {
+      s += "D" * (c - x) + "S" + "D"
+      x = c + 1
+    } else {
+      s += "S"
+    }
+  }
+  s
 }
 
 // An affine form (c₀ + c₁λ + …) as a math string.
@@ -455,7 +532,9 @@
 /// Gaussian elimination, step by step.
 ///
 /// Row-reduces `rows` to echelon form and draws the chain of matrices joined by
-/// `~`, with the row operations written over each `~`. For an augmented matrix
+/// arrows (or `~`), with the row operations written on each one: the first half
+/// above and the rest below, so two operations sit one over and one under the
+/// arrow. For an augmented matrix
 /// it then discusses the system (Rouché–Frobenius) and gives its solution; for a
 /// plain matrix it gives the rank.
 ///
@@ -473,24 +552,37 @@
 /// - variables (auto, array): names of the unknowns as math strings.
 /// - row-name (auto, str): letter for the rows in the operations (default `R`
 ///   in English, `F` in Spanish).
+/// - proportional (bool): annotate a row that is a multiple of the pivot row as
+///   `F₃ = 2F₂` and turn it into a zero row, instead of `F₃ → F₃ − 2F₂`
+///   (default `true`).
+/// - connector (str): `"arrow"` (default: a long arrow that stretches to fit the
+///   operations, see `row-ops`) or `"tilde"` (`~`).
 /// - per-line (int): matrices per line before wrapping the chain (default `3`).
 /// - color (color): accent color for the operations and the augment bar.
 /// - show-result (bool): append the discussion / solution or the rank
 ///   (default `true`).
 /// - show-system (bool): for a system, also write the equivalent echelon system
 ///   (default `true`).
+/// - final (none, function): how to draw the last matrix. A function receiving
+///   `(matrix, path)` — the matrix as math content and its echelon staircase as
+///   a pavemat-style path (`"SDSDSD"`) — returns what to draw instead. For
+///   example, with the `pavemat` package:
+///   `final: (m, path) => pavemat(m, pave: path, stroke: red + 1pt)`.
 #let gauss(
   rows,
   augmented: false,
   style: "integer",
   simplify: true,
+  proportional: true,
   lang: "en",
   variables: auto,
   row-name: auto,
+  connector: "arrow",
   per-line: 3,
   color: _blue,
   show-result: true,
   show-system: true,
+  final: none,
 ) = {
   assert(type(rows) == array and rows.len() >= 1 and rows.all(r => type(r) == array),
     message: "gauss: `rows` must be an array of rows (arrays).")
@@ -499,26 +591,35 @@
   assert(type(augmented) == bool, message: "gauss: `augmented` must be true or false.")
   assert(not augmented or ncols >= 2, message: "gauss: an augmented matrix needs at least two columns.")
   assert(type(per-line) == int and per-line >= 1, message: "gauss: `per-line` must be a positive integer.")
+  assert(connector in ("arrow", "tilde"), message: "gauss: `connector` must be \"arrow\" or \"tilde\", got " + repr(connector))
+  assert(final == none or type(final) == function, message: "gauss: `final` must be none or a function (matrix, path) => content.")
   let S = _i18n.at(lang, default: _i18n.en)
   let name = if row-name == auto { S.row } else { row-name }
   let ncoef = if augmented { ncols - 1 } else { ncols }
 
   let M = rows.map(r => r.map(_tofrac))
-  let E = _eliminate(M, ncoef, style: style, simplify: simplify)
+  let E = _eliminate(M, ncoef, style: style, simplify: simplify, proportional: proportional)
 
   // chain of matrices -----------------------------------------------------------
-  // mats.at(i) and mats.at(i + 1) are joined by conns.at(i). The first line holds
-  // `per-line` matrices; each later line starts with the `~` that leads into it.
+  // mats.at(i) and mats.at(i + 1) are joined by conns.at(i). Each line is one
+  // display equation, so every arrow sits on the math axis of its matrices. The
+  // first line holds `per-line` matrices; each later line starts with the arrow
+  // that leads into it.
   let mats = (_mat(M, ncoef, color),) + E.steps.map(st => _mat(st.matrix, ncoef, color))
-  let conns = E.steps.map(st => _connector(st.ops, name, color))
+  if final != none {
+    let m = mats.at(-1)
+    mats.at(-1) = [#final(math.equation(block: true, m), _pave(E, M.len()))]
+  }
+  let conns = E.steps.map(st => _connector(st.ops, name, color, connector))
   for start in range(0, mats.len(), step: per-line) {
     let ln = if start > 0 { (conns.at(start - 1),) } else { () }
-    for i in range(start, calc.min(start + per-line, mats.len())) {
+    let stop = calc.min(start + per-line, mats.len())
+    for i in range(start, stop) {
       ln.push(mats.at(i))
-      if i + 1 < calc.min(start + per-line, mats.len()) { ln.push(conns.at(i)) }
+      if i + 1 < stop { ln.push(conns.at(i)) }
     }
-    align(center, block(above: 0.8em, below: 0.8em,
-      grid(columns: ln.len(), align: horizon + center, column-gutter: 0.55em, ..ln)))
+    block(above: 0.9em, below: 0.9em, width: 100%,
+      math.equation(block: true, numbering: none, ln.join(h(0.2em))))
   }
 
   if not show-result { return }

@@ -1,7 +1,7 @@
 // Rendering regression battery for gauss-steps.
 // Run from the repository root: `typst compile --root . tests/regression.typ out.pdf`
 // Each page is annotated with the expected result; arithmetic is checked separately.
-#import "/lib.typ": gauss, linear-system
+#import "/lib.typ": gauss, linear-system, row-ops
 #set page(width: 17cm, height: auto, margin: 1cm)
 #set text(10pt)
 
@@ -69,3 +69,35 @@
 
 // 16. Already echelon: no steps, a single matrix and the discussion
 #gauss(((1, 1, 3), (0, 1, 2)), augmented: true, lang: "es")
+#pagebreak()
+
+// 17. Proportional rows: the last arrow reads F₃ = F₂ and the row becomes 0 0 0 0
+#gauss(((-1, 1, 2, 1), (3, 1, 1, -1), (4, 4, 6, 0)), lang: "es")
+#pagebreak()
+
+// 18. Same with proportional: false → F₃ → F₃ − F₂
+#gauss(((-1, 1, 2, 1), (3, 1, 1, -1), (4, 4, 6, 0)), lang: "es", proportional: false)
+#pagebreak()
+
+// 19. connector: "tilde" — operations above and below a ~
+#gauss(((1, 1, 1, 1, 10), (1, -1, 1, -1, -2), (2, 1, -1, 1, 3), (1, 2, 3, -1, 10)),
+  augmented: true, lang: "es", connector: "tilde", show-result: false)
+#pagebreak()
+
+// 20. final hook: last matrix framed in red with its path "SDSDS" printed under it
+#gauss(((1, 1, 1, 2), (1, 2, 3, 5), (2, 3, 4, 7)), augmented: true, lang: "es", show-result: false,
+  final: (m, path) => box(stroke: red, inset: 3pt, stack(spacing: 2pt, m, align(center, text(7pt, path)))))
+#pagebreak()
+
+// 21. row-ops by hand: 1, 2, 3 and 5 operations; all the same size; arrow as long as the widest
+$ mat(1, 2; 3, 4) #row-ops($F_2 -> F_2 - 3F_1$) mat(1, 2; 0, -2)
+  #row-ops($F_2 -> F_2 - 3F_1$, $F_3 -> F_3 - 5F_1$) mat(1; 0; 0)
+  #row-ops($F_2 -> F_2 - F_1$, $F_3 -> F_3 - 2F_1$, $F_4 -> F_4 - F_1$) mat(1; 0; 0; 0) $
+$ mat(1; 2; 3; 4; 5) #row-ops($F_2 -> F_2 - 2F_1$, $F_3 -> F_3 - 3F_1$, $F_4 -> F_4 - 4F_1$, $F_5 -> F_5 - 5F_1$, color: blue) mat(1; 0; 0; 0; 0) $
+#pagebreak()
+
+// 22. row-ops options: above: 3 (all on top), above: 0 (all below), tilde, size: 100%
+$ A #row-ops($F_1 <-> F_2$, $F_3 -> F_3 + F_1$, $F_2 = 2F_3$, above: 3) B
+  #row-ops($F_1 <-> F_2$, $F_3 -> F_3 + F_1$, above: 0) C
+  #row-ops($F_2 -> F_2 - F_1$, $F_3 -> F_3 - F_1$, symbol: "tilde") D
+  #row-ops($F_2 -> F_2 - F_1$, size: 100%) E $

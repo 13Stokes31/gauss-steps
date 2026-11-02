@@ -13,6 +13,11 @@
   } else if op.kind == "scale" {
     assert(not lib._fzero(op.k), message: "scale by zero")
     M.at(op.row) = lib._row-scale(op.k, M.at(op.row))
+  } else if op.kind == "prop" {
+    assert(op.row != op.src, message: "row compared with itself")
+    assert(M.at(op.row) == lib._row-scale(op.k, M.at(op.src)),
+      message: "annotated as proportional but the rows are not")
+    M.at(op.row) = M.at(op.row).map(_ => (0, 1))
   } else {
     assert(op.row != op.src, message: "row combined with itself")
     assert(not lib._fzero(op.a), message: "target row multiplied by zero")
@@ -38,10 +43,10 @@
 }
 
 // Returns (rank-A, rank-augmented, kind, values) after checking invariants.
-#let check(rows, augmented: false, style: "integer", simplify: true) = {
+#let check(rows, augmented: false, style: "integer", simplify: true, proportional: true) = {
   let M0 = rows.map(r => r.map(lib._tofrac))
   let ncoef = if augmented { M0.at(0).len() - 1 } else { M0.at(0).len() }
-  let E = lib._eliminate(M0, ncoef, style: style, simplify: simplify)
+  let E = lib._eliminate(M0, ncoef, style: style, simplify: simplify, proportional: proportional)
   let M = M0
   for st in E.steps {
     assert(st.ops.len() >= 1, message: "empty step")

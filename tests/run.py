@@ -127,6 +127,12 @@ def main():
         ('lib.gauss(((1, 1/99991),))', "gauss-steps: cannot represent"),
         ('lib.gauss(((1, 2, 3),), augmented: true, variables: ("x",))', "gauss: expected 2 variable names"),
         ('lib.linear-system(((1, 2), (1, 2, 3)))', "linear-system: every row must have the same length"),
+        ('lib.gauss(((1, 2),), connector: "pipe")', "gauss: `connector` must be"),
+        ('lib.gauss(((1, 2),), final: 3)', "gauss: `final` must be none or a function"),
+        ('lib.row-ops($a$, above: 2)', "row-ops: `above` must be auto or an integer"),
+        ('lib.row-ops($a$, symbol: "=>")', "row-ops: `symbol` must be"),
+        ('lib.row-ops($a$, size: 2pt)', "row-ops: `size` must be a positive ratio"),
+        ('lib.row-ops($a$, colour: red)', "row-ops: unknown named argument"),
     ]
     for expression, expected_error in negative_cases:
         result = compile_typst(source=f'#import "/lib.typ" as lib\n#{expression}')

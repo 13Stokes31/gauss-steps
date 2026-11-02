@@ -62,3 +62,25 @@
 #let (rA, rAug, kind, vals) = check(((1, 2, 1, 4), (2, 4, 3, 9)), augmented: true)
 #assert(rA == 2 and kind == "infinite")
 #assert(vals.at(1) == (q(0), q(1)))   // y is the parameter
+
+// Proportional rows: F₃ = 2F₂ instead of F₃ → F₃ − 2F₂ (the row becomes zero).
+#let E7 = lib._eliminate(((-1, 1, 2, 1), (0, 4, 7, 2), (0, 8, 14, 4)).map(r => r.map(q)), 4, simplify: false)
+#assert(E7.steps.at(-1).ops.contains((kind: "prop", row: 2, src: 1, k: (2, 1))))
+#assert(E7.matrix.at(2) == (0, 0, 0, 0).map(q))
+// …and with the shortcut off, the ordinary combination.
+#let E8 = lib._eliminate(((1, 2), (2, 4)).map(r => r.map(q)), 2, proportional: false, simplify: false)
+#assert(E8.steps.at(0).ops == ((kind: "comb", row: 1, a: (1, 1), src: 0, b: (-2, 1)),))
+#let E9 = lib._eliminate(((1, 2), (2, 4)).map(r => r.map(q)), 2, simplify: false)
+#assert(E9.steps.at(0).ops == ((kind: "prop", row: 1, src: 0, k: (2, 1)),))
+#let _ = check(((1, 2, 3), (2, 4, 6), (-1, -2, -3)), augmented: true)
+#let _ = check(((1, 2, 3), (2, 4, 6)), augmented: true, proportional: false)
+
+// Staircase path (pavemat convention): S = down one row, D = right one column.
+#let pave(rows, n) = lib._pave(lib._eliminate(rows.map(r => r.map(q)), n), rows.len())
+#assert(pave(((1, 2, -1, 2), (2, -1, 1, 3), (3, 1, 2, 11)), 3) == "SDSDSD")
+#assert(pave(((1, 1, 1, 2), (1, 2, 3, 5), (2, 3, 4, 7)), 3) == "SDSDS")
+#assert(pave(((1, 2, 1), (2, 4, 1), (1, 2, -1)), 3) == "SDDSDS")
+#assert(pave(((0, 0), (0, 0)), 2) == "SS")
+
+// row-ops accepts any number of operations and returns math content.
+#let _ = lib.row-ops($F_2 -> F_2 - F_1$, $F_3 -> F_3 - F_1$, $F_4 -> F_4 - F_1$, above: 1)

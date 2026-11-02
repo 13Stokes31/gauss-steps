@@ -1,8 +1,10 @@
 # gauss-steps
 
 Typeset **Gaussian elimination step by step** in [Typst](https://typst.app) — the
-chain of matrices joined by `~`, with every row operation written over its step,
-followed by the rank, the Rouché–Frobenius discussion and the solution.
+chain of matrices joined by arrows, with every row operation written on its
+arrow, followed by the rank, the Rouché–Frobenius discussion and the solution.
+Also `row-ops`: an arrow that carries **any number of row operations** (above and
+below), for chains you write by hand.
 
 It **computes**: you pass the matrix, and it chooses the pivots, does the exact
 arithmetic and annotates each operation. And it does it **the way it is done on
@@ -17,11 +19,14 @@ are simplified (`F₃ → F₃/2`) so the numbers stay small. No dependencies.
   <img src="gallery/g2.png" width="45%" alt="Infinitely many solutions (Spanish)">
   <img src="gallery/g3.png" width="45%" alt="Inconsistent system (Spanish)">
 </p>
+<p align="center">
+  <img src="gallery/g5.png" width="60%" alt="row-ops: three operations on one arrow">
+</p>
 
 ## Usage
 
 ```typ
-#import "@preview/gauss-steps:0.1.0": gauss, linear-system
+#import "@preview/gauss-steps:0.1.0": gauss, linear-system, row-ops
 
 //  x + 2y −  z =  2
 // 2x −  y +  z =  3
@@ -34,7 +39,7 @@ are simplified (`F₃ → F₃/2`) so the numbers stay small. No dependencies.
 ```
 
 To use a local copy instead, put `lib.typ` beside your document and import
-`#import "lib.typ": gauss, linear-system`.
+`#import "lib.typ": gauss, linear-system, row-ops`.
 
 **Rows** are arrays of numbers. For a linear system pass `augmented: true`: the last
 entry of each row is the right-hand side.
@@ -56,13 +61,16 @@ floats stop with an error asking for a string instead of being rounded.
 | `augmented`   | `false`      | The last column is the right-hand side of a linear system. |
 | `style`       | `"integer"`  | `"integer"`: teacher style, no fractions (`F₂ → 3F₂ − 2F₁`). `"fraction"`: textbook algorithm (`F₂ → F₂ − ⅔F₁`). |
 | `simplify`    | `true`       | Integer style: divide a row by the common factor of its entries (see below). |
+| `proportional`| `true`       | A row that is a multiple of the pivot row is annotated `F₃ = 2F₂` and becomes a zero row, instead of `F₃ → F₃ − 2F₂`. |
 | `lang`        | `"en"`       | Language of the rendered words: `"en"` or `"es"`. |
 | `variables`   | `auto`       | Names of the unknowns as math strings: `x, y, z` (`x, y, z, t` for four, `x_1, …` for more). |
 | `row-name`    | `auto`       | Letter for the rows in the operations: `R` in English, `F` in Spanish. |
-| `per-line`    | `3`          | Matrices per line before the chain wraps (each new line starts with its `~`). |
+| `connector`   | `"arrow"`    | `"arrow"`: a long arrow that stretches to fit its operations (see [`row-ops`](#row-opsops-)). `"tilde"`: `~`. |
+| `per-line`    | `3`          | Matrices per line before the chain wraps (each new line starts with its arrow). |
 | `color`       | blue         | Accent color of the operations and the augment bar. |
 | `show-result` | `true`       | Append the discussion and solution (system) or the rank (plain matrix). |
 | `show-system` | `true`       | For a system, also write the equivalent echelon system. |
+| `final`       | `none`       | A function `(matrix, path) => content` to draw the last matrix, e.g. with its echelon staircase (below). |
 
 ### What it writes
 
@@ -78,6 +86,8 @@ indeterminado (SCI)*, *incompatible (SI)*.
 
 ### How it chooses the steps
 
+- **Proportional rows (`proportional: true`):** a row that is a multiple of the
+  pivot row is written `F₃ = 2F₂` (or `F₃ = F₂`, `F₃ = −F₂`) and becomes a zero row.
 - **Pivot:** the current row is kept if its entry is `±1`; otherwise the first
   row below with a `±1` is swapped up (`F₁ ↔ F₂`); otherwise the current row is
   kept if it is nonzero; otherwise the row with the smallest nonzero entry is
@@ -93,6 +103,45 @@ indeterminado (SCI)*, *incompatible (SI)*.
     one digit;
   - at the end every row is divided by the common factor of its entries, with the
     sign chosen so that its first entry is positive (`F₃ → −F₃/12`).
+
+### Drawing the staircase on the last matrix (`final`)
+
+`final` receives the last matrix as math content and its echelon staircase as a
+path in the convention of the [`pavemat`](https://typst.app/universe/package/pavemat)
+package (`S` = one row down, `D` = one column right, running under the pivots,
+e.g. `"SDSDSD"`). So, with `pavemat` imported in your document:
+
+```typ
+#import "@preview/pavemat:0.2.0": pavemat
+#gauss(S, augmented: true, final: (m, path) => pavemat(m, pave: path, stroke: red + 1pt))
+```
+
+`gauss-steps` itself has no dependencies; any function works
+(`final: (m, path) => box(stroke: red, m)`).
+
+## `row-ops(..ops, ...)`
+
+An arrow carrying **any number of row operations**, for chains of matrices written
+by hand — like `xarrow(top, opposite: bottom)`, but not limited to two. The arrow
+stretches to fit them; by default the first half goes above and the rest below.
+Use it inside math:
+
+```typ
+$ mat(1, 1; 1, -1; 2, 1; 1, 2)
+  #row-ops($F_2 -> F_2 - F_1$, $F_3 -> F_3 - 2F_1$, $F_4 -> F_4 - F_1$)
+  mat(1, 1; 0, -2; 0, -1; 0, 1) $
+```
+
+| Parameter | Default   | Meaning |
+|-----------|-----------|---------|
+| `..ops`   | —         | The operations, in order (math content). |
+| `above`   | `auto`    | How many go above the arrow (the rest go below). `auto`: the first half, rounding up. |
+| `symbol`  | `"arrow"` | `"arrow"` or `"tilde"`. |
+| `color`   | `none`    | Color of the operations (default: inherited). |
+| `size`    | `75%`     | Size of the operations; they keep the normal spacing around `→` and `−`. |
+| `gap`     | `0.3em`   | Vertical space between stacked operations. |
+
+`gauss` draws its arrows with this same function.
 
 ## `linear-system(rows, ...)`
 
@@ -126,8 +175,9 @@ columns — handy for the statement of an exercise. Zero coefficients leave a ga
 Run `python3 tests/run.py` from the repository root. It checks 300 random systems
 against Python's `Fraction` (ranks, kind of system and unique solutions), replays
 every annotated operation to confirm it reproduces the matrix drawn after it,
-checks that integer style never shows a fraction and that every reported
-solution satisfies the original system, compiles the rendering examples, and
+checks that integer style never shows a fraction, that every row annotated as
+proportional really is, and that every reported solution satisfies the original
+system, compiles the rendering examples, and
 verifies expected input errors. Only Python 3 and Typst are needed. See
 [TESTING.md](TESTING.md) for the visual checklist.
 
