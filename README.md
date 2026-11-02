@@ -14,17 +14,17 @@ the blackboard**: integer combinations such as `F₂ → 3F₂ − 2F₁` instea
 are simplified (`F₃ → F₃/2`) so the numbers stay small. No dependencies.
 
 <p align="center">
-  <img src="gallery/g1.png" width="90%" alt="A 3×3 system solved step by step">
+  <img src="https://raw.githubusercontent.com/13Stokes31/gauss-steps/main/gallery/g1.png" width="90%" alt="A 3×3 system solved step by step">
 </p>
 <p align="center">
-  <img src="gallery/g2.png" width="45%" alt="Infinitely many solutions (Spanish)">
-  <img src="gallery/g3.png" width="45%" alt="Inconsistent system (Spanish)">
+  <img src="https://raw.githubusercontent.com/13Stokes31/gauss-steps/main/gallery/g2.png" width="45%" alt="Infinitely many solutions (Spanish)">
+  <img src="https://raw.githubusercontent.com/13Stokes31/gauss-steps/main/gallery/g3.png" width="45%" alt="Inconsistent system (Spanish)">
 </p>
 <p align="center">
-  <img src="gallery/g4.png" width="60%" alt="Inverse by Gauss–Jordan">
+  <img src="https://raw.githubusercontent.com/13Stokes31/gauss-steps/main/gallery/g4.png" width="60%" alt="Inverse by Gauss–Jordan">
 </p>
 <p align="center">
-  <img src="gallery/g6.png" width="60%" alt="row-ops: three operations on one arrow">
+  <img src="https://raw.githubusercontent.com/13Stokes31/gauss-steps/main/gallery/g6.png" width="60%" alt="row-ops: three operations on one arrow">
 </p>
 
 ## Usage
@@ -73,7 +73,7 @@ floats stop with an error asking for a string instead of being rounded.
 | `lang`        | `"en"`       | Language of the rendered words: `"en"` or `"es"`. |
 | `variables`   | `auto`       | Names of the unknowns as math strings: `x, y, z` (`x, y, z, t` for four, `x_1, …` for more). |
 | `row-name`    | `auto`       | Letter for the rows in the operations: `R` in English, `F` in Spanish. |
-| `connector`   | `"arrow"`    | `"arrow"`: a long arrow that stretches to fit its operations (see [`row-ops`](#row-opsops-)). `"tilde"`: `~`. |
+| `connector`   | `"arrow"`    | `"arrow"`: a long arrow that stretches to fit its operations (see `row-ops` below). `"tilde"`: `~`. |
 | `per-line`    | `auto`       | Matrices per line before the chain wraps (each new line starts with its arrow). `auto` fits as many as the width allows. |
 | `color`       | blue         | Accent color of the operations and the augment bar. |
 | `show-result` | `true`       | Append the discussion and solution (system) or the rank (plain matrix). |
@@ -200,11 +200,11 @@ Run `python3 tests/run.py` from the repository root. It checks 300 random system
 (Gauss and Gauss–Jordan, every pivot rule) and 120 random inverses against
 Python's `Fraction` (ranks, kind of system, unique solutions, inverses), replays
 every annotated operation to confirm it reproduces the matrix drawn after it,
-checks that integer style never shows a fraction, that every row annotated as
+checks that integer style shows no fraction before the last step, that every row annotated as
 proportional really is, and that every reported solution satisfies the original
 system, compiles the rendering examples, and
 verifies expected input errors. Only Python 3 and Typst are needed. See
-[TESTING.md](TESTING.md) for the visual checklist.
+[TESTING.md](https://github.com/13Stokes31/gauss-steps/blob/main/TESTING.md) for the visual checklist.
 
 ## License
 
