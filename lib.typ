@@ -4,6 +4,7 @@
 //  Public functions:
 //    · row-ops(..ops, ...)        — an arrow (or `~`) carrying any number of row
 //        operations, above and below, for chains of matrices written by hand.
+//    · inverse(rows, ...)         — the inverse by Gauss–Jordan on (A | I).
 //    · gauss(rows, ...)           — row-reduces a matrix (optionally augmented)
 //        to echelon form and draws the whole chain of matrices joined by `~`,
 //        with the row operations written over each step. For a linear system it
@@ -15,11 +16,12 @@
 //  and annotates every operation. All arithmetic is EXACT (rational), within
 //  Typst's integer limits.
 //
-//  "Teacher style" (`style: "integer"`, the default) avoids fractions the way it
-//  is done on the blackboard: F₂ → 3F₂ − 2F₁ instead of F₂ → F₂ − ⅔F₁, a row
-//  with a ±1 pivot is swapped up when available, and rows whose entries share a
-//  factor are simplified (F₃ → F₃/2). `style: "fraction"` uses the textbook
-//  algorithm (F₂ → F₂ − (a/p)·F₁).
+//  "Teacher style" (`style: "integer"`, the default) works the way it is done on
+//  the blackboard: integer combinations (F₂ → 3F₂ − 2F₁ instead of
+//  F₂ → F₂ − ⅔F₁), a row starting with 1 is swapped up to position (1,1) when
+//  there is one, rows whose entries share a factor are simplified (F₃ → ½F₃),
+//  and fractions are left for the very end (Gauss–Jordan makes the pivots 1 in
+//  its last step). `style: "fraction"` uses the textbook algorithm.
 //
 //  No dependencies. Public API in English; rendered words are localizable via
 //  `lang` ("en" default, "es").
@@ -121,19 +123,30 @@
 #let _row-scale(k, R) = R.map(u => _fmul(k, u))
 #let _row-zero(R) = R.all(_fzero)
 
-// Choose the pivot row for column `c`, looking at rows r, r+1, …
-// Teacher preference: keep row r if its entry is ±1; otherwise bring up the first
-// row with a ±1; otherwise keep row r if it is nonzero; otherwise take the row
-// with the smallest nonzero |entry|. Deterministic. Returns none if the column
-// is zero from row r down.
-#let _choose-pivot(M, r, c) = {
+// Choose the pivot row for column `c`, looking at rows r, r+1, … Deterministic.
+// Returns none if the column is zero from row r down.
+//
+// `rule` says when to swap rows to get a better pivot:
+//   "first" — only for the FIRST pivot (position 1,1): bring up a row whose entry
+//             is 1 if there is one; otherwise go on with what is there. Later
+//             pivots are kept as they are.
+//   "unit"  — for every pivot: keep a ±1, otherwise bring up the first ±1.
+//   "none"  — never swap for convenience.
+// Whatever the rule, a zero in the pivot position forces a swap: with the first
+// row holding a 1 if any, then a −1, then the smallest nonzero |entry|.
+#let _choose-pivot(M, r, c, rule: "first") = {
   let cands = range(r, M.len()).filter(i => not _fzero(M.at(i).at(c)))
   if cands.len() == 0 { return none }
   let cur = M.at(r).at(c)
-  if not _fzero(cur) and _funit(cur) { return r }
+  let ones = cands.filter(i => M.at(i).at(c) == (1, 1))
   let units = cands.filter(i => _funit(M.at(i).at(c)))
+  if not _fzero(cur) {
+    if rule == "first" and r == 0 and cur != (1, 1) and ones.len() > 0 { return ones.at(0) }
+    if rule == "unit" and not _funit(cur) and units.len() > 0 { return units.at(0) }
+    return r
+  }
+  if ones.len() > 0 { return ones.at(0) }
   if units.len() > 0 { return units.at(0) }
-  if not _fzero(cur) { return r }
   let best = cands.at(0)
   for i in cands {
     if _fless-abs(M.at(i).at(c), M.at(best).at(c)) { best = i }
@@ -157,17 +170,36 @@
   (if lead.at(0) < 0 { -1 } else { 1 }, g)
 }
 
-// Forward elimination to row-echelon form.
+// Integer combination that clears `a` using the pivot `p` (both fractions):
+// Fᵢ → (p/g)·Fᵢ − (a/g)·Fᵣ with g = gcd, and the coefficient of Fᵢ positive.
+// Fraction style (or non-integer entries): Fᵢ → Fᵢ − (a/p)·Fᵣ.
+#let _clear-coefs(p, a, style) = {
+  if style == "integer" and _fint(p) and _fint(a) {
+    let g = _gcd(p.at(0), a.at(0))
+    let s = if p.at(0) < 0 { -1 } else { 1 }
+    ((s * calc.quo(p.at(0), g), 1), (-s * calc.quo(a.at(0), g), 1))
+  } else {
+    ((1, 1), _fneg(_fdiv(a, p)))
+  }
+}
+
+// Row reduction, step by step.
 //
 // - M0: matrix as an array of rows of fractions.
 // - ncoef: number of coefficient columns (pivots are only searched there; the
 //   remaining columns are the right-hand side of an augmented matrix).
-// - style: "integer" or "fraction".
+// - style: "integer" (no fractions until the very end) or "fraction".
 // - simplify: divide rows by the common factor of their entries ("integer" only).
+// - proportional: a row that is k times the pivot row is annotated "Fᵢ = k·Fᵣ"
+//   and becomes a zero row.
+// - method: "gauss" (row-echelon form) or "gauss-jordan" (reduced form: zeros
+//   above the pivots too, and every pivot turned into a 1 in a LAST step — the
+//   only step that may bring fractions in).
+// - pivot-rule: see `_choose-pivot`.
 //
 // Returns a dictionary:
 //   steps:  array of (ops: array of operations, matrix: matrix after them)
-//   matrix: the final echelon matrix
+//   matrix: the final matrix
 //   pivots: array of (row, col) pairs
 // Operations:
 //   (kind: "swap",  a: i, b: j)                 Fᵢ ↔ Fⱼ
@@ -176,14 +208,39 @@
 //   (kind: "prop",  row: i, src: r, k: frac)    Fᵢ = k·Fᵣ (row i becomes zero)
 // Row indices are 0-based. Each step's operations are applied in order, and
 // none of them reads a row modified earlier in the same step.
-#let _eliminate(M0, ncoef, style: "integer", simplify: true, proportional: true) = {
+#let _eliminate(
+  M0, ncoef,
+  style: "integer", simplify: true, proportional: true,
+  method: "gauss", pivot-rule: "first",
+) = {
   assert(style in ("integer", "fraction"),
     message: "gauss-steps: `style` must be \"integer\" or \"fraction\", got " + repr(style))
+  assert(method in ("gauss", "gauss-jordan"),
+    message: "gauss-steps: `method` must be \"gauss\" or \"gauss-jordan\", got " + repr(method))
+  assert(pivot-rule in ("first", "unit", "none"),
+    message: "gauss-steps: `pivot` must be \"first\", \"unit\" or \"none\", got " + repr(pivot-rule))
   let M = M0
   let steps = ()
+  let integer = style == "integer"
+
+  // Mid-way simplification of the rows just touched, only when their numbers
+  // have grown past one digit.
+  let tidy(M, rows) = {
+    let sops = ()
+    if simplify and integer {
+      for i in rows {
+        let k = _simplifier(M.at(i))
+        if k != none and M.at(i).any(f => calc.abs(f.at(0)) > 9) {
+          M.at(i) = _row-scale(k, M.at(i))
+          sops.push((kind: "scale", row: i, k: k))
+        }
+      }
+    }
+    (M, sops)
+  }
 
   // Integer style: clear denominators and common factors before starting.
-  if style == "integer" {
+  if integer {
     let ops = ()
     for i in range(M.len()) {
       let L = M.at(i).fold(1, (acc, f) => _lcm(acc, f.at(1)))
@@ -201,11 +258,12 @@
     if ops.len() > 0 { steps.push((ops: ops, matrix: M)) }
   }
 
+  // Forward phase: zeros below the pivots.
   let r = 0
   let pivots = ()
   for c in range(ncoef) {
     if r >= M.len() { break }
-    let p = _choose-pivot(M, r, c)
+    let p = _choose-pivot(M, r, c, rule: pivot-rule)
     if p == none { continue }
     if p != r {
       let tmp = M.at(r)
@@ -219,8 +277,6 @@
     for i in range(r + 1, M.len()) {
       let a = M.at(i).at(c)
       if _fzero(a) { continue }
-      // Shortcut: a row that is a multiple of the pivot row is annotated
-      // "Fᵢ = k·Fᵣ" and becomes a zero row.
       if proportional {
         let k = _fdiv(a, piv)
         if M.at(i) == _row-scale(k, M.at(r)) {
@@ -229,47 +285,62 @@
           continue
         }
       }
-      let (A, B) = if style == "integer" and _fint(piv) and _fint(a) {
-        // Fᵢ → (p/g)·Fᵢ − (a/g)·Fᵣ, with the coefficient of Fᵢ positive.
-        let g = _gcd(piv.at(0), a.at(0))
-        let s = if piv.at(0) < 0 { -1 } else { 1 }
-        ((s * calc.quo(piv.at(0), g), 1), (-s * calc.quo(a.at(0), g), 1))
-      } else {
-        ((1, 1), _fneg(_fdiv(a, piv)))
-      }
+      let (A, B) = _clear-coefs(piv, a, style)
       M.at(i) = _row-comb(A, M.at(i), B, M.at(r))
       ops.push((kind: "comb", row: i, a: A, src: r, b: B))
       touched.push(i)
     }
     if ops.len() > 0 { steps.push((ops: ops, matrix: M)) }
+    let (M2, sops) = tidy(M, touched)
+    M = M2
+    if sops.len() > 0 { steps.push((ops: sops, matrix: M)) }
+    pivots.push((r, c))
+    r += 1
+  }
 
-    // Mid-way simplification only when the numbers have grown past one digit.
-    if simplify and style == "integer" {
+  if method == "gauss" {
+    // Final tidy-up: divide every row by the common factor of its entries.
+    if simplify and integer {
       let sops = ()
-      for i in touched {
+      for i in range(M.len()) {
         let k = _simplifier(M.at(i))
-        if k != none and M.at(i).any(f => calc.abs(f.at(0)) > 9) {
+        if k != none {
           M.at(i) = _row-scale(k, M.at(i))
           sops.push((kind: "scale", row: i, k: k))
         }
       }
       if sops.len() > 0 { steps.push((ops: sops, matrix: M)) }
     }
-    pivots.push((r, c))
-    r += 1
-  }
-
-  // Final tidy-up: divide every row by the common factor of its entries.
-  if simplify and style == "integer" {
-    let sops = ()
-    for i in range(M.len()) {
-      let k = _simplifier(M.at(i))
-      if k != none {
-        M.at(i) = _row-scale(k, M.at(i))
-        sops.push((kind: "scale", row: i, k: k))
+  } else {
+    // Backward phase: zeros above the pivots, from the last pivot up, still
+    // with integer combinations.
+    for (pr, pc) in pivots.rev() {
+      let piv = M.at(pr).at(pc)
+      let ops = ()
+      let touched = ()
+      for i in range(pr) {
+        let a = M.at(i).at(pc)
+        if _fzero(a) { continue }
+        let (A, B) = _clear-coefs(piv, a, style)
+        M.at(i) = _row-comb(A, M.at(i), B, M.at(pr))
+        ops.push((kind: "comb", row: i, a: A, src: pr, b: B))
+        touched.push(i)
+      }
+      if ops.len() > 0 { steps.push((ops: ops, matrix: M)) }
+      // No mid-way simplification here: the last step divides each row by its
+      // pivot anyway (F₁ → 1/145 F₁ rather than F₁ → 1/5 F₁, then 1/29 F₁).
+    }
+    // Last step: every pivot becomes a 1. Fractions, if any, appear only here.
+    let ops = ()
+    for (pr, pc) in pivots {
+      let piv = M.at(pr).at(pc)
+      if piv != (1, 1) {
+        let k = _fdiv((1, 1), piv)
+        M.at(pr) = _row-scale(k, M.at(pr))
+        ops.push((kind: "scale", row: pr, k: k))
       }
     }
-    if sops.len() > 0 { steps.push((ops: sops, matrix: M)) }
+    if ops.len() > 0 { steps.push((ops: ops, matrix: M)) }
   }
   (steps: steps, matrix: M, pivots: pivots)
 }
@@ -326,6 +397,7 @@
     nosol: "inconsistent system (no solution)",
     unique-short: "", infinite-short: "", nosol-short: "",
     equivalent: "Equivalent system:", solution: "Solution:",
+    noinv: "the matrix is not invertible",
   ),
   es: (
     row: "F", rank: "rg", unknowns: "n.º de incógnitas",
@@ -334,6 +406,7 @@
     nosol: "sistema incompatible",
     unique-short: " (SCD)", infinite-short: " (SCI)", nosol-short: " (SI)",
     equivalent: "Sistema equivalente:", solution: "Solución:",
+    noinv: "la matriz no tiene inversa",
   ),
 )
 
@@ -349,23 +422,24 @@
 #let _rowname(name, i) = name + "_" + str(i + 1)
 
 // Coefficient in front of a row name: 1 → "", k → "k ", fraction → "frac(…) ".
-#let _coef-str(f) = if _fone(f) { "" } else { _fabs-str(f) + " " }
+#let _coef-str(f) = if _fone(f) { "" } else if f.at(1) == 1 { str(f.at(0)) + " " } else {
+  "inline(frac(" + str(f.at(0)) + ", " + str(f.at(1)) + ")) "
+}
 
 // One row operation as a math string.
 #let _op-str(op, name) = {
   if op.kind == "swap" {
     _rowname(name, op.a) + " <-> " + _rowname(name, op.b)
   } else if op.kind == "scale" {
+    // Fᵢ → k·Fᵢ, the coefficient written first (−Fᵢ, 6Fᵢ, ½Fᵢ, −⅓Fᵢ), with a
+    // text-size fraction so the arrow label does not grow.
     let R = _rowname(name, op.row)
     let k = op.k
-    let rhs = if k.at(0) == 1 and k.at(1) > 1 {
-      R + " \\/ " + str(k.at(1))
-    } else if k.at(0) == -1 and k.at(1) > 1 {
-      "-" + R + " \\/ " + str(k.at(1))
-    } else {
-      (if k.at(0) < 0 { "-" } else { "" }) + _coef-str((calc.abs(k.at(0)), k.at(1))) + R
+    let mag = (calc.abs(k.at(0)), k.at(1))
+    let coef = if _fone(mag) { "" } else if mag.at(1) == 1 { str(mag.at(0)) + " " } else {
+      "inline(frac(" + str(mag.at(0)) + ", " + str(mag.at(1)) + ")) "
     }
-    R + " -> " + rhs
+    R + " -> " + (if k.at(0) < 0 { "-" } else { "" }) + coef + R
   } else if op.kind == "prop" {
     let k = op.k
     let sign = if k.at(0) < 0 { "-" } else { "" }
@@ -540,12 +614,20 @@
 ///
 /// - rows (array): the matrix, one array per row. Integers, ordinary floats that
 ///   round-trip to simple fractions, or string fractions like `"-3/4"`.
-/// - augmented (bool): the last column is the right-hand side of a linear system
-///   (default `false`).
-/// - style (str): `"integer"` (default: teacher style, F₂ → 3F₂ − 2F₁, no
-///   fractions) or `"fraction"` (F₂ → F₂ − ⅔F₁).
+/// - augmented (bool, int): `true`: the last column is the right-hand side of a
+///   linear system; an integer `k`: the last `k` columns are (several
+///   right-hand sides, e.g. `(A | I)`) (default `false`).
+/// - method (str): `"gauss"` (default: row-echelon form) or `"gauss-jordan"`
+///   (reduced form: zeros above the pivots too, and every pivot made 1 in the
+///   last step).
+/// - pivot (str): when to swap rows to get a nicer pivot. `"first"` (default):
+///   only for position (1,1), bringing up a row that starts with 1 if there is
+///   one, otherwise going on as it is. `"unit"`: for every pivot, a ±1 if there
+///   is one. `"none"`: only when the pivot position is 0 (always required).
+/// - style (str): `"integer"` (default: teacher style, F₂ → 3F₂ − 2F₁; fractions
+///   only in the very last step, if at all) or `"fraction"` (F₂ → F₂ − ⅔F₁).
 /// - simplify (bool): in integer style, divide rows by the common factor of their
-///   entries, e.g. F₃ → F₃/2: input rows at the start, rows whose numbers grew
+///   entries, e.g. F₃ → ½F₃: input rows at the start, rows whose numbers grew
 ///   past one digit during the elimination, and every row at the end, with the
 ///   sign that leaves the first entry positive (default `true`).
 /// - lang (str): `"en"` (default) or `"es"`.
@@ -557,7 +639,8 @@
 ///   (default `true`).
 /// - connector (str): `"arrow"` (default: a long arrow that stretches to fit the
 ///   operations, see `row-ops`) or `"tilde"` (`~`).
-/// - per-line (int): matrices per line before wrapping the chain (default `3`).
+/// - per-line (auto, int): matrices per line before the chain wraps. `auto`
+///   (default) fits as many as the available width allows.
 /// - color (color): accent color for the operations and the augment bar.
 /// - show-result (bool): append the discussion / solution or the rank
 ///   (default `true`).
@@ -571,6 +654,8 @@
 #let gauss(
   rows,
   augmented: false,
+  method: "gauss",
+  pivot: "first",
   style: "integer",
   simplify: true,
   proportional: true,
@@ -578,7 +663,7 @@
   variables: auto,
   row-name: auto,
   connector: "arrow",
-  per-line: 3,
+  per-line: auto,
   color: _blue,
   show-result: true,
   show-system: true,
@@ -588,17 +673,21 @@
     message: "gauss: `rows` must be an array of rows (arrays).")
   let ncols = rows.at(0).len()
   assert(rows.all(r => r.len() == ncols), message: "gauss: every row must have the same length.")
-  assert(type(augmented) == bool, message: "gauss: `augmented` must be true or false.")
-  assert(not augmented or ncols >= 2, message: "gauss: an augmented matrix needs at least two columns.")
-  assert(type(per-line) == int and per-line >= 1, message: "gauss: `per-line` must be a positive integer.")
+  assert(type(augmented) == bool or (type(augmented) == int and augmented >= 1 and augmented < ncols),
+    message: "gauss: `augmented` must be true, false, or the number of right-hand-side columns.")
+  assert(augmented == false or ncols >= 2, message: "gauss: an augmented matrix needs at least two columns.")
+  assert(per-line == auto or (type(per-line) == int and per-line >= 1),
+    message: "gauss: `per-line` must be auto or a positive integer.")
   assert(connector in ("arrow", "tilde"), message: "gauss: `connector` must be \"arrow\" or \"tilde\", got " + repr(connector))
   assert(final == none or type(final) == function, message: "gauss: `final` must be none or a function (matrix, path) => content.")
   let S = _i18n.at(lang, default: _i18n.en)
   let name = if row-name == auto { S.row } else { row-name }
-  let ncoef = if augmented { ncols - 1 } else { ncols }
+  let nrhs = if augmented == true { 1 } else if augmented == false { 0 } else { augmented }
+  let ncoef = ncols - nrhs
 
   let M = rows.map(r => r.map(_tofrac))
-  let E = _eliminate(M, ncoef, style: style, simplify: simplify, proportional: proportional)
+  let E = _eliminate(M, ncoef, style: style, simplify: simplify, proportional: proportional,
+    method: method, pivot-rule: pivot)
 
   // chain of matrices -----------------------------------------------------------
   // mats.at(i) and mats.at(i + 1) are joined by conns.at(i). Each line is one
@@ -611,21 +700,44 @@
     mats.at(-1) = [#final(math.equation(block: true, m), _pave(E, M.len()))]
   }
   let conns = E.steps.map(st => _connector(st.ops, name, color, connector))
-  for start in range(0, mats.len(), step: per-line) {
-    let ln = if start > 0 { (conns.at(start - 1),) } else { () }
-    let stop = calc.min(start + per-line, mats.len())
-    for i in range(start, stop) {
-      ln.push(mats.at(i))
-      if i + 1 < stop { ln.push(conns.at(i)) }
+  let draw-line(ln) = block(above: 0.9em, below: 0.9em, width: 100%,
+    math.equation(block: true, numbering: none, ln.join(h(0.2em))))
+  if per-line != auto {
+    for start in range(0, mats.len(), step: per-line) {
+      let ln = if start > 0 { (conns.at(start - 1),) } else { () }
+      let stop = calc.min(start + per-line, mats.len())
+      for i in range(start, stop) {
+        ln.push(mats.at(i))
+        if i + 1 < stop { ln.push(conns.at(i)) }
+      }
+      draw-line(ln)
     }
-    block(above: 0.9em, below: 0.9em, width: 100%,
-      math.equation(block: true, numbering: none, ln.join(h(0.2em))))
+  } else {
+    // Greedy: keep adding "arrow + matrix" while the line still fits.
+    layout(size => {
+      let w(x) = measure(math.equation(block: true, numbering: none, x)).width
+      let slack = 0.97
+      let ln = (mats.at(0),)
+      let width = w(mats.at(0))
+      for i in range(1, mats.len()) {
+        let piece = w(conns.at(i - 1) + h(0.2em) + mats.at(i)) + 0.6em.to-absolute()
+        if width + piece > size.width * slack and ln.len() > 1 {
+          draw-line(ln)
+          ln = (conns.at(i - 1), mats.at(i))
+          width = piece
+        } else {
+          ln += (conns.at(i - 1), mats.at(i))
+          width += piece
+        }
+      }
+      draw-line(ln)
+    })
   }
 
   if not show-result { return }
 
   let (rA, rAug) = _ranks(E, ncoef)
-  if not augmented {
+  if nrhs != 1 {
     align(center, block(above: 0.6em, $#eval("\"" + S.rank + "\"(A)", mode: "math") = #rA$))
     return
   }
@@ -661,4 +773,54 @@
   let tail = if pnames.len() > 0 { ", quad " + pnames.join(", ") + " in RR" } else { "" }
   align(center, block(above: 0.8em,
     [#S.solution #eval(lhs + " = " + rhs + tail, mode: "math")]))
+}
+
+/// The inverse of a square matrix by Gauss–Jordan on `(A | I)`, step by step.
+///
+/// Draws the chain from `(A | I)` to `(I | A⁻¹)` and then `A⁻¹ = …`, or says
+/// that the matrix has no inverse (its rank is less than its order). The steps
+/// follow the same rules as `gauss`: integer combinations, and the fractions
+/// only in the last step, when every pivot is made 1.
+///
+/// - rows (array): the square matrix, one array per row.
+/// - name (str): the matrix's name in the result line (default `"A"`).
+/// - pivot, style, simplify, proportional, lang, row-name, connector, per-line,
+///   color, final: as in `gauss`.
+/// - show-result (bool): append `A⁻¹ = …` (default `true`).
+#let inverse(
+  rows,
+  name: "A",
+  pivot: "first",
+  style: "integer",
+  simplify: true,
+  proportional: true,
+  lang: "en",
+  row-name: auto,
+  connector: "arrow",
+  per-line: auto,
+  color: _blue,
+  show-result: true,
+  final: none,
+) = {
+  assert(type(rows) == array and rows.len() >= 1 and rows.all(r => type(r) == array),
+    message: "inverse: `rows` must be an array of rows (arrays).")
+  let n = rows.len()
+  assert(rows.all(r => r.len() == n), message: "inverse: the matrix must be square.")
+  let aug = rows.enumerate().map(((i, r)) => r + range(n).map(j => if i == j { 1 } else { 0 }))
+  gauss(aug, augmented: n, method: "gauss-jordan", pivot: pivot, style: style, simplify: simplify,
+    proportional: proportional, lang: lang, row-name: row-name, connector: connector,
+    per-line: per-line, color: color, show-result: false, final: final)
+  if not show-result { return }
+  let S = _i18n.at(lang, default: _i18n.en)
+  let E = _eliminate(aug.map(r => r.map(_tofrac)), n, style: style, simplify: simplify,
+    proportional: proportional, method: "gauss-jordan", pivot-rule: pivot)
+  let rA = E.pivots.len()
+  let A = eval(name, mode: "math")
+  if rA < n {
+    let rk = eval("\"" + S.rank + "\"(" + name + ")", mode: "math")
+    align(center, block(above: 0.8em, [$#rk = #rA < #n ==>$ #S.noinv]))
+  } else {
+    let inv = math.mat(delim: "(", ..E.matrix.map(R => R.slice(n).map(_fnum)))
+    align(center, block(above: 0.8em, math.equation(block: true, numbering: none, $#A^(-1) = #inv$)))
+  }
 }

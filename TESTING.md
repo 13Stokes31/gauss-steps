@@ -15,7 +15,8 @@ Only Python 3 (standard library) and Typst are required. The runner checks:
   clearing denominators, fraction style), and the solution of unique,
   infinite and inconsistent systems.
 - 300 reproducible random systems (1–4 equations, 1–4 unknowns, many of them
-  singular, some with fractions; every fifth one in fraction style) against an
+  singular, some with fractions; every fifth one in fraction style; half with
+  Gauss–Jordan; the three pivot rules in turn) against an
   independent oracle written with Python's `Fraction`: rank of `A`, rank of `A*`,
   kind of system, and the exact solution when it is unique. Each matrix is also
   checked as a plain matrix (rank only).
@@ -26,10 +27,17 @@ Only Python 3 (standard library) and Typst are required. The runner checks:
   reported pivots; integer style never shows a fraction; the reported solution
   (including every parameter direction of a parametric solution) satisfies the
   original system.
-- `tests/arithmetic.typ` also checks the proportional-row shortcut (`F₃ = 2F₂`),
+- 120 reproducible random inverses (orders 1–4, a quarter of them singular),
+  Gauss–Jordan on `(A | I)`, against Gauss–Jordan written with `Fraction`.
+- Gauss–Jordan invariants: every pivot is 1 with zeros above and below it, and
+  in integer style no fraction appears before the last step. Pivot rule
+  `"first"`: whenever some row starts with 1, the matrix has a 1 at (1,1) after
+  the first step.
+- `tests/arithmetic.typ` also checks the pivot rules, the exact steps of the
+  bank inverse `(5 7; −2 3)`, the proportional-row shortcut (`F₃ = 2F₂`),
   the staircase paths passed to `final`, and `row-ops` with three operations.
-- Compilation of all 22 pages of `tests/regression.typ` and the gallery examples.
-- 16 expected failures, each checked by its error message.
+- Compilation of all 27 pages of `tests/regression.typ` and the gallery examples.
+- 20 expected failures, each checked by its error message.
 
 The complete suite has been verified with Typst 0.14 and 0.15.
 
@@ -52,16 +60,16 @@ typst compile --root . tests/regression.typ tests/regression.pdf
 Then check, page by page:
 
 - [ ] **SCD, integer style** — `R₂ → R₂ − 2R₁` above and `R₃ → R₃ − 3R₁` below the
-  first arrow; `R₃ → R₃ − R₂`; `R₃ → R₃/2`; solution `(1, 2, 3)`.
+  first arrow; `R₃ → R₃ − R₂`; `R₃ → 1/2 R₃`; solution `(1, 2, 3)`.
 - [ ] **Spanish** — rows named `F`; `rg(A) = rg(A*) = 3 = n.º de incógnitas ⟹
   sistema compatible determinado (SCD)`; *Sistema equivalente*; *Solución*.
-- [ ] **Non-unit pivot** — `F₂ → 2F₂ − 3F₁`, `F₃ → 2F₃ − 5F₁`; last step `F₃ → −F₃/12`.
+- [ ] **Non-unit pivot** — `F₂ → 2F₂ − 3F₁`, `F₃ → 2F₃ − 5F₁`; last step `F₃ → −1/12 F₃`.
 - [ ] **SCI** — a zero row; `(−1 + λ, 3 − 2λ, λ), λ ∈ ℝ`.
 - [ ] **SI** — last row `0 0 0 | 1`; `rg(A) = 2 ≠ rg(A*) = 3`; no solution line.
 - [ ] **Swap** — first step `F₁ ↔ F₂`.
 - [ ] **Fraction style** — `R₂ → R₂ − 3/2 R₁`; fractions inside the matrix.
 - [ ] **Fractions in the input** — first step `F₁ → 6F₁`.
-- [ ] **Plain matrix** — `R₁ → R₁/2` first; ends with `rank(A) = 3`.
+- [ ] **Plain matrix** — `R₁ → 1/2 R₁` first; ends with `rank(A) = 3`.
 - [ ] **4×4, `per-line: 2`** — the chain wraps; every new line starts with its `~`.
 - [ ] **Free unknown in the middle** — `y` is the parameter.
 - [ ] **Options** — no simplification, variables `a, b, c`, rows `L`, green
@@ -79,8 +87,16 @@ Then check, page by page:
   each arrow as long as its widest operation; the 5-operation one in blue.
 - [ ] **`row-ops` options** — `above: 3` (all on top), `above: 0` (all below),
   `~`, and `size: 100%` (larger than the others).
+- [ ] **`inverse`, bank example** — `F₂ → 5F₂ + 2F₁`, `F₁ → 29F₁ − 7F₂`, then
+  `F₁ → 1/145 F₁` above and `F₂ → 1/29 F₂` below; `A⁻¹ = (3/29 −7/29; 2/29 5/29)`
+  centered, full size.
+- [ ] **`inverse` 3×3** — the chain wraps by itself within the page; `A⁻¹` integer.
+- [ ] **Not invertible** — `rg(B) = 1 < 2 ⟹ la matriz no tiene inversa`.
+- [ ] **Gauss–Jordan system** — `F₁ ↔ F₂` first (a 1 to position 1,1); fractions
+  only in the last arrow; solution `(3/4, 3/4, 2)`.
+- [ ] **`pivot: "none"`** — no swap; starts with `F₂ → 3F₂ − F₁`.
 
 ## Gallery
 
-- [ ] `gallery/g1.png … g4.png` match the current output after any code change:
+- [ ] `gallery/g1.png … g6.png` match the current output after any code change:
   `typst compile --root . --format png --ppi 150 gallery/examples.typ gallery/g{p}.png`

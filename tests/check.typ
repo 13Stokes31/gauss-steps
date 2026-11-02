@@ -42,24 +42,48 @@
   pivots.len() == M.len()
 }
 
-// Returns (rank-A, rank-augmented, kind, values) after checking invariants.
-#let check(rows, augmented: false, style: "integer", simplify: true, proportional: true) = {
+// Returns (rank-A, rank-augmented, kind, values, final matrix) after checking invariants.
+// `augmented`: false, true, or the number of right-hand-side columns.
+#let check(rows, augmented: false, style: "integer", simplify: true, proportional: true,
+  method: "gauss", pivot: "first") = {
   let M0 = rows.map(r => r.map(lib._tofrac))
-  let ncoef = if augmented { M0.at(0).len() - 1 } else { M0.at(0).len() }
-  let E = lib._eliminate(M0, ncoef, style: style, simplify: simplify, proportional: proportional)
+  let nrhs = if augmented == true { 1 } else if augmented == false { 0 } else { augmented }
+  let ncoef = M0.at(0).len() - nrhs
+  let E = lib._eliminate(M0, ncoef, style: style, simplify: simplify, proportional: proportional,
+    method: method, pivot-rule: pivot)
   let M = M0
-  for st in E.steps {
+  for (n, st) in E.steps.enumerate() {
     assert(st.ops.len() >= 1, message: "empty step")
     for op in st.ops { M = _apply(M, op) }
     assert(M == st.matrix, message: "annotation does not reproduce the drawn matrix")
-    if style == "integer" {
-      assert(M.all(R => R.all(lib._fint)), message: "integer style produced a fraction")
+    // integer style: no fractions, except in the last step of Gauss–Jordan
+    if style == "integer" and not (method == "gauss-jordan" and n == E.steps.len() - 1) {
+      assert(M.all(R => R.all(lib._fint)), message: "integer style produced a fraction before the last step")
     }
   }
   assert(M == E.matrix, message: "final matrix mismatch")
   assert(_is-echelon(E.matrix, ncoef, E.pivots), message: "not in echelon form")
+  if method == "gauss-jordan" {
+    for (r, c) in E.pivots {
+      assert(E.matrix.at(r).at(c) == (1, 1), message: "Gauss–Jordan pivot is not 1")
+      for i in range(E.matrix.len()) {
+        if i != r { assert(lib._fzero(E.matrix.at(i).at(c)), message: "nonzero above/below a pivot") }
+      }
+    }
+  }
+  // pivot rule "first": a 1 at (1,1) whenever some row starts with 1
+  if pivot == "first" and M0.len() > 0 and E.pivots.len() > 0 and E.pivots.at(0).at(1) == 0 {
+    let first-col = M0.map(R => R.at(0))
+    let scaled = E.steps.len() > 0 and E.steps.at(0).ops.any(op => op.kind == "scale")
+    if not scaled and first-col.contains((1, 1)) {
+      let after-swap = if E.steps.len() > 0 and E.steps.at(0).ops.at(0).kind == "swap" {
+        E.steps.at(0).matrix } else { M0 }
+      assert(after-swap.at(0).at(0) == (1, 1), message: "a row starting with 1 was not brought up")
+    }
+  }
+  if nrhs > 1 { return (E.pivots.len(), none, none, none, E.matrix) }
   let (rA, rAug) = lib._ranks(E, ncoef)
-  if not augmented { return (rA, rAug, none, none) }
+  if nrhs == 0 { return (rA, rAug, none, none, E.matrix) }
   let sol = lib._solve(E, ncoef)
   if sol.kind != "none" {
     // Each affine form c₀ + Σ cₖλₖ must satisfy A·x = b identically:
@@ -80,5 +104,5 @@
         message: "free unknown is not its own parameter")
     }
   }
-  (rA, rAug, sol.kind, sol.values)
+  (rA, rAug, sol.kind, sol.values, E.matrix)
 }

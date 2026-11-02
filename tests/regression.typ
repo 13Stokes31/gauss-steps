@@ -1,7 +1,7 @@
 // Rendering regression battery for gauss-steps.
 // Run from the repository root: `typst compile --root . tests/regression.typ out.pdf`
 // Each page is annotated with the expected result; arithmetic is checked separately.
-#import "/lib.typ": gauss, linear-system, row-ops
+#import "/lib.typ": gauss, linear-system, row-ops, inverse
 #set page(width: 17cm, height: auto, margin: 1cm)
 #set text(10pt)
 
@@ -101,3 +101,24 @@ $ A #row-ops($F_1 <-> F_2$, $F_3 -> F_3 + F_1$, $F_2 = 2F_3$, above: 3) B
   #row-ops($F_1 <-> F_2$, $F_3 -> F_3 + F_1$, above: 0) C
   #row-ops($F_2 -> F_2 - F_1$, $F_3 -> F_3 - F_1$, symbol: "tilde") D
   #row-ops($F_2 -> F_2 - F_1$, size: 100%) E $
+#pagebreak()
+
+// 23. inverse (bank example): F₂ → 5F₂ + 2F₁ · F₁ → 29F₁ − 7F₂ · F₁ → 1/145 F₁, F₂ → 1/29 F₂;
+//     A⁻¹ = (3/29 −7/29; 2/29 5/29), centered and full size
+#inverse(((5, 7), (-2, 3)), lang: "es")
+#pagebreak()
+
+// 24. inverse 3×3: the chain wraps by itself (per-line: auto); A⁻¹ with integers
+#inverse(((2, 1, 1), (3, 0, 2), (0, -1, 0)), lang: "es")
+#pagebreak()
+
+// 25. not invertible: rg(A) = 1 < 2 ⟹ la matriz no tiene inversa
+#inverse(((1, 2), (2, 4)), lang: "es", name: "B")
+#pagebreak()
+
+// 26. Gauss–Jordan system: F₁ ↔ F₂ first (a 1 to position 1,1); fractions only in the last arrow
+#gauss(((3, 1, 2, 7), (1, -1, 1, 2), (2, 2, -1, 1)), augmented: true, lang: "es", method: "gauss-jordan")
+#pagebreak()
+
+// 27. pivot: "none" — no swap, starts with F₂ → 3F₂ − F₁
+#gauss(((3, 1, 2, 7), (1, -1, 1, 2), (2, 2, -1, 1)), augmented: true, lang: "es", pivot: "none")

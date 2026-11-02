@@ -99,12 +99,14 @@ def main():
     for index in range(300):
         rows = random_case(rng)
         style = "fraction" if index % 5 == 4 else "integer"
+        method = "gauss-jordan" if index % 2 else "gauss"
+        pivot = ("first", "unit", "none")[index % 3]
         coef = [r[:-1] for r in rows]
         r_a, r_aug = rank(coef), rank(rows)
         n = len(rows[0]) - 1
         kind = "none" if r_a < r_aug else ("unique" if r_a == n else "infinite")
         counts[kind] += 1
-        call = f'check({typ_rows(rows)}, augmented: true, style: "{style}")'
+        call = f'check({typ_rows(rows)}, augmented: true, style: "{style}", method: "{method}", pivot: "{pivot}")'
         lines.append(f"#let res{index} = {call}")
         lines.append(f'#assert(res{index}.at(0) == {r_a} and res{index}.at(1) == {r_aug}, message: "ranks {index}")')
         lines.append(f'#assert(res{index}.at(2) == "{kind}", message: "kind {index}")')
@@ -112,22 +114,59 @@ def main():
             expected = "(" + "".join(f"({typ_frac(v)},)," for v in unique_solution(rows)) + ")"
             lines.append(f'#assert(res{index}.at(3) == {expected}, message: "solution {index}")')
         # the same matrix, read as a plain matrix
-        lines.append(f'#assert(check({typ_rows(rows)}, style: "{style}").at(0) == {r_aug}, message: "rank {index}")')
+        lines.append(f'#assert(check({typ_rows(rows)}, style: "{style}", method: "{method}", pivot: "{pivot}").at(0) == {r_aug}, message: "rank {index}")')
     require_success(compile_typst(source="\n".join(lines)),
                     f"300 random systems vs Fraction oracle {counts}")
+
+    # Inverses by Gauss–Jordan on (A | I), against Fraction.
+    lines = ['#import "/tests/check.typ": check']
+    singular = 0
+    for index in range(120):
+        n = rng.randint(1, 4)
+        a = [[rng.randint(-5, 5) for _ in range(n)] for _ in range(n)]
+        if rng.random() < 0.25 and n >= 2:
+            a[-1] = [x + y for x, y in zip(a[0], a[1 % n])]
+        aug = [row + [1 if i == j else 0 for j in range(n)] for i, row in enumerate(a)]
+        r = rank(a)
+        style = "fraction" if index % 4 == 3 else "integer"
+        pivot = ("first", "unit", "none")[index % 3]
+        call = f'check({typ_rows(aug)}, augmented: {n}, method: "gauss-jordan", style: "{style}", pivot: "{pivot}")'
+        lines.append(f"#let inv{index} = {call}")
+        lines.append(f'#assert(inv{index}.at(0) == {r}, message: "inverse rank {index}")')
+        if r == n:
+            ref = [[Fraction(x) for x in row] for row in aug]
+            # Gauss–Jordan with Fraction (independent of the package)
+            for c in range(n):
+                p = next(i for i in range(c, n) if ref[i][c] != 0)
+                ref[c], ref[p] = ref[p], ref[c]
+                ref[c] = [x / ref[c][c] for x in ref[c]]
+                for i in range(n):
+                    if i != c and ref[i][c] != 0:
+                        f = ref[i][c]
+                        ref[i] = [x - f * y for x, y in zip(ref[i], ref[c])]
+            expected = "(" + "".join("(" + "".join(typ_frac(x) + "," for x in row[n:]) + ")," for row in ref) + ")"
+            lines.append(f'#assert(inv{index}.at(4).map(R => R.slice({n})) == {expected}, message: "inverse {index}")')
+        else:
+            singular += 1
+    require_success(compile_typst(source="\n".join(lines)),
+                    f"120 random inverses vs Fraction oracle ({singular} singular)")
 
     negative_cases = [
         ('lib.gauss(((1, 2), (3,)))', "gauss: every row must have the same length"),
         ('lib.gauss((1, 2))', "gauss: `rows` must be an array of rows"),
         ('lib.gauss(((1,),), augmented: true)', "gauss: an augmented matrix needs at least two columns"),
         ('lib.gauss(((1, 2),), style: "magic")', "gauss-steps: `style` must be"),
-        ('lib.gauss(((1, 2),), per-line: 0)', "gauss: `per-line` must be a positive integer"),
+        ('lib.gauss(((1, 2),), per-line: 0)', "gauss: `per-line` must be auto or a positive integer"),
         ('lib.gauss(((1, "1/0"),))', "gauss-steps: zero denominator"),
         ('lib.gauss(((1, "1/2/3"),))', "gauss-steps: expected an integer or a fraction"),
         ('lib.gauss(((1, 1/99991),))', "gauss-steps: cannot represent"),
         ('lib.gauss(((1, 2, 3),), augmented: true, variables: ("x",))', "gauss: expected 2 variable names"),
         ('lib.linear-system(((1, 2), (1, 2, 3)))', "linear-system: every row must have the same length"),
         ('lib.gauss(((1, 2),), connector: "pipe")', "gauss: `connector` must be"),
+        ('lib.gauss(((1, 2),), method: "lu")', "gauss-steps: `method` must be"),
+        ('lib.gauss(((1, 2),), pivot: "max")', "gauss-steps: `pivot` must be"),
+        ('lib.gauss(((1, 2),), augmented: 2)', "gauss: `augmented` must be true, false, or the number"),
+        ('lib.inverse(((1, 2),))', "inverse: the matrix must be square"),
         ('lib.gauss(((1, 2),), final: 3)', "gauss: `final` must be none or a function"),
         ('lib.row-ops($a$, above: 2)', "row-ops: `above` must be auto or an integer"),
         ('lib.row-ops($a$, symbol: "=>")', "row-ops: `symbol` must be"),

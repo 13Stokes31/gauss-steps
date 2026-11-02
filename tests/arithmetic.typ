@@ -6,7 +6,7 @@
 
 // The README example: x + 2y − z = 2, 2x − y + z = 3, 3x + y + 2z = 11 → (1, 2, 3).
 #let S = ((1, 2, -1, 2), (2, -1, 1, 3), (3, 1, 2, 11))
-#let (rA, rAug, kind, vals) = check(S, augmented: true)
+#let (rA, rAug, kind, vals, ..) = check(S, augmented: true)
 #assert(rA == 3 and rAug == 3 and kind == "unique")
 #assert(vals == ((q(1),), (q(2),), (q(3),)))
 
@@ -34,12 +34,12 @@
 #assert(E4.steps.at(-1).ops == ((kind: "scale", row: 2, k: (-1, 12)),))
 
 // Infinitely many solutions: x + y + z = 2, y + 2z = 3 → (−1 + λ, 3 − 2λ, λ).
-#let (rA, rAug, kind, vals) = check(((1, 1, 1, 2), (1, 2, 3, 5), (2, 3, 4, 7)), augmented: true)
+#let (rA, rAug, kind, vals, ..) = check(((1, 1, 1, 2), (1, 2, 3, 5), (2, 3, 4, 7)), augmented: true)
 #assert(rA == 2 and rAug == 2 and kind == "infinite")
 #assert(vals == ((q(-1), q(1)), (q(3), q(-2)), (q(0), q(1))))
 
 // Inconsistent.
-#let (rA, rAug, kind, vals) = check(((1, 1, 1, 2), (1, 2, 3, 5), (2, 3, 4, 8)), augmented: true)
+#let (rA, rAug, kind, vals, ..) = check(((1, 1, 1, 2), (1, 2, 3, 5), (2, 3, 4, 8)), augmented: true)
 #assert(rA == 2 and rAug == 3 and kind == "none")
 
 // Fractions in the input: integer style clears denominators first (F₁ → 6F₁).
@@ -59,7 +59,7 @@
 #assert(check(((1, 2, 3),)).at(0) == 1)
 
 // More unknowns than equations; free unknown in the middle.
-#let (rA, rAug, kind, vals) = check(((1, 2, 1, 4), (2, 4, 3, 9)), augmented: true)
+#let (rA, rAug, kind, vals, ..) = check(((1, 2, 1, 4), (2, 4, 3, 9)), augmented: true)
 #assert(rA == 2 and kind == "infinite")
 #assert(vals.at(1) == (q(0), q(1)))   // y is the parameter
 
@@ -84,3 +84,27 @@
 
 // row-ops accepts any number of operations and returns math content.
 #let _ = lib.row-ops($F_2 -> F_2 - F_1$, $F_3 -> F_3 - F_1$, $F_4 -> F_4 - F_1$, above: 1)
+
+// Pivot rule "first": a row starting with 1 is brought up to position (1,1)…
+#let P1 = lib._eliminate(((3, 1), (2, 1), (1, 5)).map(r => r.map(q)), 2)
+#assert(P1.steps.at(0).ops == ((kind: "swap", a: 0, b: 2),))
+// …but a −1 is not (only a 1), and later pivots are kept as they are.
+#let P2 = lib._eliminate(((3, 1, 1), (-1, 2, 1), (2, 5, 1)).map(r => r.map(q)), 3, simplify: false)
+#assert(P2.steps.at(0).ops.at(0).kind == "comb")
+#let P3 = lib._eliminate(((1, 1, 1), (0, 3, 1), (0, 1, 2)).map(r => r.map(q)), 3)
+#assert(P3.steps.at(0).ops.at(0).kind == "comb")      // 3 stays as the second pivot
+#let P4 = lib._eliminate(((1, 1, 1), (0, 3, 1), (0, 1, 2)).map(r => r.map(q)), 3, pivot-rule: "unit")
+#assert(P4.steps.at(0).ops == ((kind: "swap", a: 1, b: 2),))   // "unit" swaps the 1 up
+
+// Gauss–Jordan, the bank example (5 7 | 1 0; −2 3 | 0 1): F₂ → 5F₂ + 2F₁,
+// F₁ → 29F₁ − 7F₂, then F₁ → 1/145 F₁ and F₂ → 1/29 F₂ (fractions only at the end).
+#let G = lib._eliminate(((5, 7, 1, 0), (-2, 3, 0, 1)).map(r => r.map(q)), 2, method: "gauss-jordan")
+#assert(G.steps.map(st => st.ops) == (
+  ((kind: "comb", row: 1, a: (5, 1), src: 0, b: (2, 1)),),
+  ((kind: "comb", row: 0, a: (29, 1), src: 1, b: (-7, 1)),),
+  ((kind: "scale", row: 0, k: (1, 145)), (kind: "scale", row: 1, k: (1, 29))),
+))
+#assert(G.matrix.map(R => R.slice(2)) == (("3/29", "-7/29"), ("2/29", "5/29")).map(r => r.map(q)))
+#let _ = check(((5, 7, 1, 0), (-2, 3, 0, 1)), augmented: 2, method: "gauss-jordan")
+#let (rA, rAug, kind, vals, ..) = check(((3, 1, 2, 7), (1, -1, 1, 2), (2, 2, -1, 1)), augmented: true, method: "gauss-jordan")
+#assert(kind == "unique" and vals == ((q("3/4"),), (q("3/4"),), (q(2),)))

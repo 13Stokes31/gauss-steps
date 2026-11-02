@@ -3,8 +3,9 @@
 Typeset **Gaussian elimination step by step** in [Typst](https://typst.app) — the
 chain of matrices joined by arrows, with every row operation written on its
 arrow, followed by the rank, the Rouché–Frobenius discussion and the solution.
-Also `row-ops`: an arrow that carries **any number of row operations** (above and
-below), for chains you write by hand.
+Also **Gauss–Jordan**, the **inverse by `(A | I)`**, and `row-ops`: an arrow that
+carries **any number of row operations** (above and below), for chains you write
+by hand.
 
 It **computes**: you pass the matrix, and it chooses the pivots, does the exact
 arithmetic and annotates each operation. And it does it **the way it is done on
@@ -20,13 +21,16 @@ are simplified (`F₃ → F₃/2`) so the numbers stay small. No dependencies.
   <img src="gallery/g3.png" width="45%" alt="Inconsistent system (Spanish)">
 </p>
 <p align="center">
-  <img src="gallery/g5.png" width="60%" alt="row-ops: three operations on one arrow">
+  <img src="gallery/g4.png" width="60%" alt="Inverse by Gauss–Jordan">
+</p>
+<p align="center">
+  <img src="gallery/g6.png" width="60%" alt="row-ops: three operations on one arrow">
 </p>
 
 ## Usage
 
 ```typ
-#import "@preview/gauss-steps:0.1.0": gauss, linear-system, row-ops
+#import "@preview/gauss-steps:0.1.0": gauss, inverse, linear-system, row-ops
 
 //  x + 2y −  z =  2
 // 2x −  y +  z =  3
@@ -36,10 +40,12 @@ are simplified (`F₃ → F₃/2`) so the numbers stay small. No dependencies.
 #linear-system(S)                      // the statement, as aligned equations
 #gauss(S, augmented: true)             // the elimination, discussion and solution
 #gauss(S, augmented: true, lang: "es") // F rows, "sistema compatible determinado (SCD)"
+#gauss(S, augmented: true, method: "gauss-jordan")  // reduced form
+#inverse(((5, 7), (-2, 3)))            // (A | I) ~ … ~ (I | A⁻¹), then A⁻¹ = …
 ```
 
 To use a local copy instead, put `lib.typ` beside your document and import
-`#import "lib.typ": gauss, linear-system, row-ops`.
+`#import "lib.typ": gauss, inverse, linear-system, row-ops`.
 
 **Rows** are arrays of numbers. For a linear system pass `augmented: true`: the last
 entry of each row is the right-hand side.
@@ -58,15 +64,17 @@ floats stop with an error asking for a string instead of being rounded.
 | Parameter     | Default      | Meaning |
 |---------------|--------------|---------|
 | `rows`        | *(required)* | The matrix, one array per row. |
-| `augmented`   | `false`      | The last column is the right-hand side of a linear system. |
-| `style`       | `"integer"`  | `"integer"`: teacher style, no fractions (`F₂ → 3F₂ − 2F₁`). `"fraction"`: textbook algorithm (`F₂ → F₂ − ⅔F₁`). |
+| `augmented`   | `false`      | `true`: the last column is the right-hand side of a linear system. An integer `k`: the last `k` columns are right-hand sides (e.g. `(A \| I)`). |
+| `method`      | `"gauss"`    | `"gauss"`: row-echelon form. `"gauss-jordan"`: reduced form — zeros above the pivots too, and every pivot made 1 in the **last** step. |
+| `pivot`       | `"first"`    | When to swap rows for a nicer pivot. `"first"`: only for position (1,1), bringing up a row that starts with **1** if there is one, otherwise going on as it is. `"unit"`: for every pivot, a ±1 if there is one. `"none"`: only when the pivot position is 0. |
+| `style`       | `"integer"`  | `"integer"`: teacher style, integer combinations (`F₂ → 3F₂ − 2F₁`); fractions only at the very end. `"fraction"`: textbook algorithm (`F₂ → F₂ − ⅔F₁`). |
 | `simplify`    | `true`       | Integer style: divide a row by the common factor of its entries (see below). |
 | `proportional`| `true`       | A row that is a multiple of the pivot row is annotated `F₃ = 2F₂` and becomes a zero row, instead of `F₃ → F₃ − 2F₂`. |
 | `lang`        | `"en"`       | Language of the rendered words: `"en"` or `"es"`. |
 | `variables`   | `auto`       | Names of the unknowns as math strings: `x, y, z` (`x, y, z, t` for four, `x_1, …` for more). |
 | `row-name`    | `auto`       | Letter for the rows in the operations: `R` in English, `F` in Spanish. |
 | `connector`   | `"arrow"`    | `"arrow"`: a long arrow that stretches to fit its operations (see [`row-ops`](#row-opsops-)). `"tilde"`: `~`. |
-| `per-line`    | `3`          | Matrices per line before the chain wraps (each new line starts with its arrow). |
+| `per-line`    | `auto`       | Matrices per line before the chain wraps (each new line starts with its arrow). `auto` fits as many as the width allows. |
 | `color`       | blue         | Accent color of the operations and the augment bar. |
 | `show-result` | `true`       | Append the discussion and solution (system) or the rank (plain matrix). |
 | `show-system` | `true`       | For a system, also write the equivalent echelon system. |
@@ -88,10 +96,11 @@ indeterminado (SCI)*, *incompatible (SI)*.
 
 - **Proportional rows (`proportional: true`):** a row that is a multiple of the
   pivot row is written `F₃ = 2F₂` (or `F₃ = F₂`, `F₃ = −F₂`) and becomes a zero row.
-- **Pivot:** the current row is kept if its entry is `±1`; otherwise the first
-  row below with a `±1` is swapped up (`F₁ ↔ F₂`); otherwise the current row is
-  kept if it is nonzero; otherwise the row with the smallest nonzero entry is
-  swapped up. Deterministic: the same matrix always gives the same steps.
+- **Pivot (`pivot: "first"`):** at position (1,1), if the entry is not 1 and
+  another row starts with 1, that row is swapped up (`F₁ ↔ F₃`); otherwise the
+  elimination goes on as it is. Later pivots are kept as they are. A zero in the
+  pivot position always forces a swap (preferring a row with 1, then −1, then
+  the smallest entry). Deterministic: the same matrix always gives the same steps.
 - **Elimination (integer style):** to clear an entry `a` with pivot `p`, with
   `g = gcd(p, a)`: `Fᵢ → (p/g)·Fᵢ − (a/g)·Fₚ`, with the coefficient of `Fᵢ`
   positive. With pivot `1` this is the familiar `Fᵢ → Fᵢ − a·Fₚ`. All the
@@ -102,7 +111,11 @@ indeterminado (SCI)*, *incompatible (SI)*.
   - during the elimination a row is divided only when its numbers have grown past
     one digit;
   - at the end every row is divided by the common factor of its entries, with the
-    sign chosen so that its first entry is positive (`F₃ → −F₃/12`).
+    sign chosen so that its first entry is positive (`F₃ → −1/12 F₃`).
+- **Gauss–Jordan:** after the zeros below, the zeros above with the same integer
+  combinations (`F₁ → 29F₁ − 7F₂`), from the last pivot up; then, in one last
+  step, every pivot is made 1 (`F₁ → 1/145 F₁`, `F₂ → 1/29 F₂`). That last step
+  is the only one that brings fractions in.
 
 ### Drawing the staircase on the last matrix (`final`)
 
@@ -118,6 +131,19 @@ e.g. `"SDSDSD"`). So, with `pavemat` imported in your document:
 
 `gauss-steps` itself has no dependencies; any function works
 (`final: (m, path) => box(stroke: red, m)`).
+
+## `inverse(rows, ...)`
+
+The inverse of a square matrix by Gauss–Jordan on `(A | I)`: the chain from
+`(A | I)` to `(I | A⁻¹)`, then `A⁻¹ = …` — or, if the rank is less than the order,
+`rank(A) = r < n ⟹ the matrix is not invertible`.
+
+| Parameter | Default | Meaning |
+|-----------|---------|---------|
+| `rows`    | *(required)* | The square matrix. |
+| `name`    | `"A"`   | Name of the matrix in the result line. |
+| `pivot`, `style`, `simplify`, `proportional`, `lang`, `row-name`, `connector`, `per-line`, `color`, `final` | | As in `gauss`. |
+| `show-result` | `true` | Append `A⁻¹ = …`. |
 
 ## `row-ops(..ops, ...)`
 
@@ -161,9 +187,7 @@ columns — handy for the statement of an exercise. Zero coefficients leave a ga
 
 ## Known limitations
 
-- Version 0.1 reduces to **row-echelon form** (Gauss). Gauss–Jordan, the inverse
-  by `(A | I)`, determinants by elimination and systems with a parameter are
-  planned.
+- Determinants by elimination and systems with a parameter are planned.
 - Numerators, denominators and intermediate arithmetic are limited by Typst's
   signed 64-bit integers. Integer style keeps numbers small for classroom-sized
   matrices, but large inputs can overflow.
@@ -173,7 +197,8 @@ columns — handy for the statement of an exercise. Zero coefficients leave a ga
 ## Verification
 
 Run `python3 tests/run.py` from the repository root. It checks 300 random systems
-against Python's `Fraction` (ranks, kind of system and unique solutions), replays
+(Gauss and Gauss–Jordan, every pivot rule) and 120 random inverses against
+Python's `Fraction` (ranks, kind of system, unique solutions, inverses), replays
 every annotated operation to confirm it reproduces the matrix drawn after it,
 checks that integer style never shows a fraction, that every row annotated as
 proportional really is, and that every reported solution satisfies the original
