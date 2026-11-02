@@ -14,23 +14,34 @@ the blackboard**: integer combinations such as `F₂ → 3F₂ − 2F₁` instea
 are simplified (`F₃ → F₃/2`) so the numbers stay small. No dependencies.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/13Stokes31/gauss-steps/main/gallery/g1.png" width="90%" alt="A 3×3 system solved step by step">
+  <img src="gallery/g1.png" width="90%" alt="A 3×3 system solved step by step">
 </p>
 <p align="center">
-  <img src="https://raw.githubusercontent.com/13Stokes31/gauss-steps/main/gallery/g2.png" width="45%" alt="Infinitely many solutions (Spanish)">
-  <img src="https://raw.githubusercontent.com/13Stokes31/gauss-steps/main/gallery/g3.png" width="45%" alt="Inconsistent system (Spanish)">
+  <img src="gallery/g2.png" width="45%" alt="Infinitely many solutions (Spanish)">
+  <img src="gallery/g3.png" width="45%" alt="Inconsistent system (Spanish)">
 </p>
 <p align="center">
-  <img src="https://raw.githubusercontent.com/13Stokes31/gauss-steps/main/gallery/g4.png" width="60%" alt="Inverse by Gauss–Jordan">
+  <img src="gallery/g4.png" width="60%" alt="Inverse by Gauss–Jordan">
 </p>
 <p align="center">
-  <img src="https://raw.githubusercontent.com/13Stokes31/gauss-steps/main/gallery/g6.png" width="60%" alt="row-ops: three operations on one arrow">
+  <img src="gallery/g6.png" width="60%" alt="row-ops: three operations on one arrow">
 </p>
+
+## Installation (local package)
+
+```bash
+git clone https://github.com/13Stokes31/gauss-steps
+gauss-steps/install.sh
+```
+
+`install.sh` copies the package to `~/.local/share/typst/packages/local/gauss-steps/0.1.0/`, so any document
+can use `#import "@local/gauss-steps:0.1.0": …`. Run it again after updating the repository.
+Alternatively, put `lib.typ` beside your document and `#import "lib.typ": …`.
 
 ## Usage
 
 ```typ
-#import "@preview/gauss-steps:0.1.0": gauss, inverse, linear-system, row-ops
+#import "@local/gauss-steps:0.1.0": gauss, inverse, linear-system, row-ops
 
 //  x + 2y −  z =  2
 // 2x −  y +  z =  3
@@ -44,8 +55,7 @@ are simplified (`F₃ → F₃/2`) so the numbers stay small. No dependencies.
 #inverse(((5, 7), (-2, 3)))            // (A | I) ~ … ~ (I | A⁻¹), then A⁻¹ = …
 ```
 
-To use a local copy instead, put `lib.typ` beside your document and import
-`#import "lib.typ": gauss, inverse, linear-system, row-ops`.
+
 
 **Rows** are arrays of numbers. For a linear system pass `augmented: true`: the last
 entry of each row is the right-hand side.
@@ -125,7 +135,7 @@ package (`S` = one row down, `D` = one column right, running under the pivots,
 e.g. `"SDSDSD"`). So, with `pavemat` imported in your document:
 
 ```typ
-#import "@preview/pavemat:0.2.0": pavemat
+#import "@local/pavemat:0.2.0": pavemat
 #gauss(S, augmented: true, final: (m, path) => pavemat(m, pave: path, stroke: red + 1pt))
 ```
 
@@ -204,7 +214,7 @@ checks that integer style shows no fraction before the last step, that every row
 proportional really is, and that every reported solution satisfies the original
 system, compiles the rendering examples, and
 verifies expected input errors. Only Python 3 and Typst are needed. See
-[TESTING.md](https://github.com/13Stokes31/gauss-steps/blob/main/TESTING.md) for the visual checklist.
+[TESTING.md](TESTING.md) for the visual checklist.
 
 ## License
 

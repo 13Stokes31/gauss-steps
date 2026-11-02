@@ -100,16 +100,3 @@ Then check, page by page:
 
 - [ ] `gallery/g1.png … g6.png` match the current output after any code change:
   `typst compile --root . --format png --ppi 150 gallery/examples.typ gallery/g{p}.png`
-
-## Publishing to Typst Universe
-
-1. Run `python3 tests/run.py` with Typst 0.14 and with the current release, and
-   go through the visual checklist above.
-2. In `README.md`, change the image and `TESTING.md` links from `.../main/...`
-   to the release tag (`.../v0.1.0/...`), commit, then tag and push:
-   `git tag v0.1.0 && git push origin main v0.1.0`.
-3. Fork [`typst/packages`](https://github.com/typst/packages) and copy the
-   repository contents (without `.git`) to `packages/preview/gauss-steps/0.1.0/`.
-   The `exclude` list in `typst.toml` keeps `tests/`, `gallery/` and this file
-   out of the downloaded bundle.
-4. Open a pull request titled `gauss-steps:0.1.0`.
