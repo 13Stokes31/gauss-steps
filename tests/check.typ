@@ -1,0 +1,79 @@
+// Invariant checker used by tests/arithmetic.typ and by the cases generated in
+// tests/run.py. It re-derives everything the package claims:
+//   · replaying every annotated operation on the previous matrix reproduces the
+//     matrix drawn after it (so the annotations never lie);
+//   · the final matrix is in row-echelon form and its pivots are where reported;
+//   · integer style never shows a fraction;
+//   · the reported solution actually satisfies the original system.
+#import "/lib.typ" as lib
+
+#let _apply(M, op) = {
+  if op.kind == "swap" {
+    let t = M.at(op.a); M.at(op.a) = M.at(op.b); M.at(op.b) = t
+  } else if op.kind == "scale" {
+    assert(not lib._fzero(op.k), message: "scale by zero")
+    M.at(op.row) = lib._row-scale(op.k, M.at(op.row))
+  } else {
+    assert(op.row != op.src, message: "row combined with itself")
+    assert(not lib._fzero(op.a), message: "target row multiplied by zero")
+    M.at(op.row) = lib._row-comb(op.a, M.at(op.row), op.b, M.at(op.src))
+  }
+  M
+}
+
+#let _is-echelon(M, ncoef, pivots) = {
+  let last = -1
+  for (r, R) in M.enumerate() {
+    let lead = range(ncoef).find(j => not lib._fzero(R.at(j)))
+    if lead == none {
+      // every later row must also be zero in the coefficient part
+      for R2 in M.slice(r) { if not R2.slice(0, ncoef).all(lib._fzero) { return false } }
+      return pivots.len() == r
+    }
+    if lead <= last { return false }
+    if pivots.at(r, default: none) != (r, lead) { return false }
+    last = lead
+  }
+  pivots.len() == M.len()
+}
+
+// Returns (rank-A, rank-augmented, kind, values) after checking invariants.
+#let check(rows, augmented: false, style: "integer", simplify: true) = {
+  let M0 = rows.map(r => r.map(lib._tofrac))
+  let ncoef = if augmented { M0.at(0).len() - 1 } else { M0.at(0).len() }
+  let E = lib._eliminate(M0, ncoef, style: style, simplify: simplify)
+  let M = M0
+  for st in E.steps {
+    assert(st.ops.len() >= 1, message: "empty step")
+    for op in st.ops { M = _apply(M, op) }
+    assert(M == st.matrix, message: "annotation does not reproduce the drawn matrix")
+    if style == "integer" {
+      assert(M.all(R => R.all(lib._fint)), message: "integer style produced a fraction")
+    }
+  }
+  assert(M == E.matrix, message: "final matrix mismatch")
+  assert(_is-echelon(E.matrix, ncoef, E.pivots), message: "not in echelon form")
+  let (rA, rAug) = lib._ranks(E, ncoef)
+  if not augmented { return (rA, rAug, none, none) }
+  let sol = lib._solve(E, ncoef)
+  if sol.kind != "none" {
+    // Each affine form c₀ + Σ cₖλₖ must satisfy A·x = b identically:
+    // A·c₀ = b and A·cₖ = 0 for every parameter.
+    let k = sol.params.len()
+    for R in M0 {
+      for t in range(k + 1) {
+        let acc = (0, 1)
+        for j in range(ncoef) { acc = lib._fadd(acc, lib._fmul(R.at(j), sol.values.at(j).at(t))) }
+        let want = if t == 0 { R.at(ncoef) } else { (0, 1) }
+        assert(acc == want, message: "reported solution does not satisfy the system")
+      }
+    }
+    // free unknowns are exactly the parameters
+    for (idx, j) in sol.params.enumerate() {
+      let f = sol.values.at(j)
+      assert(f.enumerate().all(((t, c)) => c == (if t == idx + 1 { (1, 1) } else { (0, 1) })),
+        message: "free unknown is not its own parameter")
+    }
+  }
+  (rA, rAug, sol.kind, sol.values)
+}

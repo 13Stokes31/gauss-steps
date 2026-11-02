@@ -1,0 +1,71 @@
+// Rendering regression battery for gauss-steps.
+// Run from the repository root: `typst compile --root . tests/regression.typ out.pdf`
+// Each page is annotated with the expected result; arithmetic is checked separately.
+#import "/lib.typ": gauss, linear-system
+#set page(width: 17cm, height: auto, margin: 1cm)
+#set text(10pt)
+
+// 1. SCD, integer style: F₂ → F₂ − 2F₁, F₃ → F₃ − 3F₁ · F₃ → F₃ − F₂ · F₃ → F₃/2 → (1, 2, 3)
+#gauss(((1, 2, -1, 2), (2, -1, 1, 3), (3, 1, 2, 11)), augmented: true)
+#pagebreak()
+
+// 2. Same, Spanish: F rows, "sistema compatible determinado (SCD)", "Solución"
+#gauss(((1, 2, -1, 2), (2, -1, 1, 3), (3, 1, 2, 11)), augmented: true, lang: "es")
+#pagebreak()
+
+// 3. Non-unit pivot: F₂ → 2F₂ − 3F₁, F₃ → 2F₃ − 5F₁; last row simplified with sign (−F₃/12)
+#gauss(((2, 3, 1, 1), (3, -2, 4, 9), (5, 1, -1, 4)), augmented: true, lang: "es")
+#pagebreak()
+
+// 4. SCI: zero row; solution (−1 + λ, 3 − 2λ, λ), λ ∈ ℝ
+#gauss(((1, 1, 1, 2), (1, 2, 3, 5), (2, 3, 4, 7)), augmented: true, lang: "es")
+#pagebreak()
+
+// 5. SI: last row 0 0 0 | 1; rg(A) = 2 ≠ rg(A*) = 3; no solution line
+#gauss(((1, 1, 1, 2), (1, 2, 3, 5), (2, 3, 4, 8)), augmented: true, lang: "es")
+#pagebreak()
+
+// 6. Swap to bring a ±1 pivot up: F₁ ↔ F₂ first
+#gauss(((3, 1, 2, 7), (1, -1, 1, 2), (2, 2, -1, 1)), augmented: true, lang: "es")
+#pagebreak()
+
+// 7. Fraction style: F₂ → F₂ − 3/2 F₁ (fractions appear in the matrices)
+#gauss(((2, 1, 1), (3, 1, 2)), augmented: true, style: "fraction")
+#pagebreak()
+
+// 8. Fractions in the input, integer style: first step clears denominators (F₁ → 6F₁)
+#gauss((("1/2", "1/3", 1), (1, 1, 2)), augmented: true, lang: "es")
+#pagebreak()
+
+// 9. Plain matrix → rank; initial R₁ → R₁/2
+#gauss(((2, 4, 6), (1, 3, 5), (3, 5, 8)))
+#pagebreak()
+
+// 10. 4×4 system, per-line: 2 (wraps; each new line starts with its ~)
+#gauss(((1, 1, 1, 1, 10), (1, -1, 1, -1, -2), (2, 1, -1, 1, 3), (1, 2, 3, -1, 10)),
+  augmented: true, lang: "es", per-line: 2)
+#pagebreak()
+
+// 11. Free unknown in the middle (y): (x, y, z) = (… − 2λ, λ, …)
+#gauss(((1, 2, 1, 4), (2, 4, 3, 9)), augmented: true, lang: "es")
+#pagebreak()
+
+// 12. Options: no simplification; custom variables; custom row name; color; show-system off
+#gauss(((1, 2, -1, 2), (2, -1, 1, 3), (3, 1, 2, 11)), augmented: true,
+  simplify: false, variables: ("a", "b", "c"), row-name: "L", color: rgb("#2b8a3e"), show-system: false)
+#pagebreak()
+
+// 13. show-result: false → only the chain
+#gauss(((1, 2), (3, 4)), show-result: false)
+#pagebreak()
+
+// 14. linear-system: aligned columns, zero coefficients leave gaps, fractions, negative first term
+#linear-system(((1, 2, -1, 2), (0, -1, 1, 3), ("1/2", 0, 2, "-3/4"), (-1, 0, 0, 5)))
+#pagebreak()
+
+// 15. linear-system without brace, four unknowns named x, y, z, t
+#linear-system(((1, 1, 1, 1, 0), (1, -1, 0, 0, 1)), brace: false)
+#pagebreak()
+
+// 16. Already echelon: no steps, a single matrix and the discussion
+#gauss(((1, 1, 3), (0, 1, 2)), augmented: true, lang: "es")

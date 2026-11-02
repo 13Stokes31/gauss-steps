@@ -1,0 +1,64 @@
+// Executable arithmetic checks; compiled by tests/run.py.
+#import "/lib.typ" as lib
+#import "check.typ": check
+
+#let q = lib._tofrac
+
+// The README example: x + 2y − z = 2, 2x − y + z = 3, 3x + y + 2z = 11 → (1, 2, 3).
+#let S = ((1, 2, -1, 2), (2, -1, 1, 3), (3, 1, 2, 11))
+#let (rA, rAug, kind, vals) = check(S, augmented: true)
+#assert(rA == 3 and rAug == 3 and kind == "unique")
+#assert(vals == ((q(1),), (q(2),), (q(3),)))
+
+// Teacher-style operations for that example, in order.
+#let E = lib._eliminate(S.map(r => r.map(q)), 3)
+#assert(E.steps.len() == 3)
+#assert(E.steps.at(0).ops == (
+  (kind: "comb", row: 1, a: (1, 1), src: 0, b: (-2, 1)),
+  (kind: "comb", row: 2, a: (1, 1), src: 0, b: (-3, 1)),
+))
+#assert(E.steps.at(1).ops == ((kind: "comb", row: 2, a: (1, 1), src: 1, b: (-1, 1)),))
+#assert(E.steps.at(2).ops == ((kind: "scale", row: 2, k: (1, 2)),))
+#assert(E.matrix.at(2) == (0, 0, 1, 3).map(q))
+
+// Integer combination with a non-unit pivot: F₂ → 2F₂ − 3F₁ (pivot 2, entry 3).
+#let E2 = lib._eliminate(((2, 3, 1, 1), (3, -2, 4, 9), (5, 1, -1, 4)).map(r => r.map(q)), 3)
+#assert(E2.steps.at(0).ops.at(0) == (kind: "comb", row: 1, a: (2, 1), src: 0, b: (-3, 1)))
+
+// A ±1 pivot below is swapped up.
+#let E3 = lib._eliminate(((3, 1), (1, 2)).map(r => r.map(q)), 2)
+#assert(E3.steps.at(0).ops == ((kind: "swap", a: 0, b: 1),))
+
+// Negative leading entry: simplified with the sign, F₃ → −F₃/12.
+#let E4 = lib._eliminate(((2, 3, 1, 1), (3, -2, 4, 9), (5, 1, -1, 4)).map(r => r.map(q)), 3)
+#assert(E4.steps.at(-1).ops == ((kind: "scale", row: 2, k: (-1, 12)),))
+
+// Infinitely many solutions: x + y + z = 2, y + 2z = 3 → (−1 + λ, 3 − 2λ, λ).
+#let (rA, rAug, kind, vals) = check(((1, 1, 1, 2), (1, 2, 3, 5), (2, 3, 4, 7)), augmented: true)
+#assert(rA == 2 and rAug == 2 and kind == "infinite")
+#assert(vals == ((q(-1), q(1)), (q(3), q(-2)), (q(0), q(1))))
+
+// Inconsistent.
+#let (rA, rAug, kind, vals) = check(((1, 1, 1, 2), (1, 2, 3, 5), (2, 3, 4, 8)), augmented: true)
+#assert(rA == 2 and rAug == 3 and kind == "none")
+
+// Fractions in the input: integer style clears denominators first (F₁ → 6F₁).
+#let E5 = lib._eliminate((("1/2", "1/3", 1), (1, 1, 2)).map(r => r.map(q)), 2)
+#assert(E5.steps.at(0).ops.at(0) == (kind: "scale", row: 0, k: (6, 1)))
+#let _ = check((("1/2", "1/3", 1), (1, 1, 2)), augmented: true)
+
+// Fraction style: F₂ → F₂ − (3/2)F₁, results may be fractional.
+#let E6 = lib._eliminate(((2, 1, 1), (3, 1, 2)).map(r => r.map(q)), 2, style: "fraction")
+#assert(E6.steps.at(0).ops == ((kind: "comb", row: 1, a: (1, 1), src: 0, b: (-3, 2)),))
+#let _ = check(((2, 1, 1), (3, 1, 2)), augmented: true, style: "fraction")
+
+// Rank of plain matrices, including a zero column and a zero matrix.
+#assert(check(((2, 4, 6), (1, 3, 5), (3, 5, 8))).at(0) == 3)
+#assert(check(((0, 1, 2), (0, 2, 4), (0, 3, 7))).at(0) == 2)
+#assert(check(((0, 0), (0, 0))).at(0) == 0)
+#assert(check(((1, 2, 3),)).at(0) == 1)
+
+// More unknowns than equations; free unknown in the middle.
+#let (rA, rAug, kind, vals) = check(((1, 2, 1, 4), (2, 4, 3, 9)), augmented: true)
+#assert(rA == 2 and kind == "infinite")
+#assert(vals.at(1) == (q(0), q(1)))   // y is the parameter

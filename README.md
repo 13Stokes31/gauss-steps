@@ -1,0 +1,136 @@
+# gauss-steps
+
+Typeset **Gaussian elimination step by step** in [Typst](https://typst.app) — the
+chain of matrices joined by `~`, with every row operation written over its step,
+followed by the rank, the Rouché–Frobenius discussion and the solution.
+
+It **computes**: you pass the matrix, and it chooses the pivots, does the exact
+arithmetic and annotates each operation. And it does it **the way it is done on
+the blackboard**: integer combinations such as `F₂ → 3F₂ − 2F₁` instead of
+`F₂ → F₂ − ⅔F₁`, a row with a `±1` pivot is swapped up when there is one, and rows
+are simplified (`F₃ → F₃/2`) so the numbers stay small. No dependencies.
+
+<p align="center">
+  <img src="gallery/g1.png" width="90%" alt="A 3×3 system solved step by step">
+</p>
+<p align="center">
+  <img src="gallery/g2.png" width="45%" alt="Infinitely many solutions (Spanish)">
+  <img src="gallery/g3.png" width="45%" alt="Inconsistent system (Spanish)">
+</p>
+
+## Usage
+
+```typ
+#import "@preview/gauss-steps:0.1.0": gauss, linear-system
+
+//  x + 2y −  z =  2
+// 2x −  y +  z =  3
+// 3x +  y + 2z = 11
+#let S = ((1, 2, -1, 2), (2, -1, 1, 3), (3, 1, 2, 11))
+
+#linear-system(S)                      // the statement, as aligned equations
+#gauss(S, augmented: true)             // the elimination, discussion and solution
+#gauss(S, augmented: true, lang: "es") // F rows, "sistema compatible determinado (SCD)"
+```
+
+To use a local copy instead, put `lib.typ` beside your document and import
+`#import "lib.typ": gauss, linear-system`.
+
+**Rows** are arrays of numbers. For a linear system pass `augmented: true`: the last
+entry of each row is the right-hand side.
+
+### Numbers and fractions
+
+Arithmetic is **exact rational arithmetic**, within Typst's integer limits.
+Entries can be integers, ordinary floats that round-trip to a simple fraction
+(`1/2`, `0.25`), or strings that give the rational value exactly (`"-3/4"`,
+`"1/99991"`). The rules are the same as in
+[`stair-division`](https://github.com/13Stokes31/stair-division): unsupported
+floats stop with an error asking for a string instead of being rounded.
+
+## `gauss(rows, ...)`
+
+| Parameter     | Default      | Meaning |
+|---------------|--------------|---------|
+| `rows`        | *(required)* | The matrix, one array per row. |
+| `augmented`   | `false`      | The last column is the right-hand side of a linear system. |
+| `style`       | `"integer"`  | `"integer"`: teacher style, no fractions (`F₂ → 3F₂ − 2F₁`). `"fraction"`: textbook algorithm (`F₂ → F₂ − ⅔F₁`). |
+| `simplify`    | `true`       | Integer style: divide a row by the common factor of its entries (see below). |
+| `lang`        | `"en"`       | Language of the rendered words: `"en"` or `"es"`. |
+| `variables`   | `auto`       | Names of the unknowns as math strings: `x, y, z` (`x, y, z, t` for four, `x_1, …` for more). |
+| `row-name`    | `auto`       | Letter for the rows in the operations: `R` in English, `F` in Spanish. |
+| `per-line`    | `3`          | Matrices per line before the chain wraps (each new line starts with its `~`). |
+| `color`       | blue         | Accent color of the operations and the augment bar. |
+| `show-result` | `true`       | Append the discussion and solution (system) or the rank (plain matrix). |
+| `show-system` | `true`       | For a system, also write the equivalent echelon system. |
+
+### What it writes
+
+| Case | Result |
+|---|---|
+| Plain matrix | `rank(A) = r` |
+| Unique solution | `rank(A) = rank(A*) = n = number of unknowns ⇒ consistent, unique solution`, the equivalent system and `(x, y, z) = (1, 2, 3)` |
+| Infinitely many | `rank(A) = rank(A*) = r < n …`, the equivalent system and a parametric solution `(x, y, z) = (−1 + λ, 3 − 2λ, λ), λ ∈ ℝ` |
+| No solution | `rank(A) = r ≠ rank(A*) = r + 1 ⇒ inconsistent` |
+
+In Spanish: `rg(A)`, *sistema compatible determinado (SCD)*, *compatible
+indeterminado (SCI)*, *incompatible (SI)*.
+
+### How it chooses the steps
+
+- **Pivot:** the current row is kept if its entry is `±1`; otherwise the first
+  row below with a `±1` is swapped up (`F₁ ↔ F₂`); otherwise the current row is
+  kept if it is nonzero; otherwise the row with the smallest nonzero entry is
+  swapped up. Deterministic: the same matrix always gives the same steps.
+- **Elimination (integer style):** to clear an entry `a` with pivot `p`, with
+  `g = gcd(p, a)`: `Fᵢ → (p/g)·Fᵢ − (a/g)·Fₚ`, with the coefficient of `Fᵢ`
+  positive. With pivot `1` this is the familiar `Fᵢ → Fᵢ − a·Fₚ`. All the
+  operations that clear one column are written together over a single `~`.
+- **Simplification (integer style, `simplify: true`):**
+  - fractions in the input are cleared first (`F₁ → 6F₁`) and rows whose entries
+    share a factor are divided (`F₁ → F₁/2`);
+  - during the elimination a row is divided only when its numbers have grown past
+    one digit;
+  - at the end every row is divided by the common factor of its entries, with the
+    sign chosen so that its first entry is positive (`F₃ → −F₃/12`).
+
+## `linear-system(rows, ...)`
+
+Writes an augmented matrix as a system of equations with the unknowns aligned in
+columns — handy for the statement of an exercise. Zero coefficients leave a gap.
+
+| Parameter   | Default      | Meaning |
+|-------------|--------------|---------|
+| `rows`      | *(required)* | One array per equation; the last entry is the right-hand side. |
+| `variables` | `auto`       | Names of the unknowns, as in `gauss`. |
+| `brace`     | `true`       | Draw the left brace. |
+
+## Compatibility
+
+- Typst `>= 0.14.0` (tested with 0.14 and 0.15).
+- No dependencies.
+
+## Known limitations
+
+- Version 0.1 reduces to **row-echelon form** (Gauss). Gauss–Jordan, the inverse
+  by `(A | I)`, determinants by elimination and systems with a parameter are
+  planned.
+- Numerators, denominators and intermediate arithmetic are limited by Typst's
+  signed 64-bit integers. Integer style keeps numbers small for classroom-sized
+  matrices, but large inputs can overflow.
+- The equivalent system and solution are written for systems with one
+  right-hand-side column.
+
+## Verification
+
+Run `python3 tests/run.py` from the repository root. It checks 300 random systems
+against Python's `Fraction` (ranks, kind of system and unique solutions), replays
+every annotated operation to confirm it reproduces the matrix drawn after it,
+checks that integer style never shows a fraction and that every reported
+solution satisfies the original system, compiles the rendering examples, and
+verifies expected input errors. Only Python 3 and Typst are needed. See
+[TESTING.md](TESTING.md) for the visual checklist.
+
+## License
+
+[MIT](LICENSE).
