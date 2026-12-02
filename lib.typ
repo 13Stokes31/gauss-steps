@@ -186,8 +186,8 @@
 // Row reduction, step by step.
 //
 // - M0: matrix as an array of rows of fractions.
-// - ncoef: number of coefficient columns (pivots are only searched there; the
-//   remaining columns are the right-hand side of an augmented matrix).
+// - ncoef: number of coefficient columns. Gauss stops there; Gauss–Jordan
+//   reduces the entire matrix, including any right-hand-side columns.
 // - style: "integer" (no fractions until the very end) or "fraction".
 // - simplify: divide rows by the common factor of their entries ("integer" only).
 // - proportional: a row that is k times the pivot row is annotated "Fᵢ = k·Fᵣ"
@@ -261,7 +261,8 @@
   // Forward phase: zeros below the pivots.
   let r = 0
   let pivots = ()
-  for c in range(ncoef) {
+  let pivot-width = if method == "gauss-jordan" { M.at(0).len() } else { ncoef }
+  for c in range(pivot-width) {
     if r >= M.len() { break }
     let p = _choose-pivot(M, r, c, rule: pivot-rule)
     if p == none { continue }
@@ -345,14 +346,12 @@
   (steps: steps, matrix: M, pivots: pivots)
 }
 
-// Ranks of the coefficient matrix and of the whole (augmented) matrix, read off
-// an echelon form produced by `_eliminate`.
+// Rank of the coefficients, and rank of the whole matrix for a single right-hand
+// side or a fully reduced matrix. Gauss can leave a contradictory row without a pivot.
 #let _ranks(E, ncoef) = {
-  let rA = E.pivots.len()
-  let rAug = rA
-  for i in range(rA, E.matrix.len()) {
-    if not _row-zero(E.matrix.at(i).slice(ncoef)) { rAug = rA + 1; break }
-  }
+  let rA = E.pivots.filter(p => p.at(1) < ncoef).len()
+  let rAug = E.pivots.len()
+  if E.matrix.slice(rAug).any(R => not _row-zero(R.slice(ncoef))) { rAug += 1 }
   (rA, rAug)
 }
 
@@ -721,7 +720,7 @@
       let width = w(mats.at(0))
       for i in range(1, mats.len()) {
         let piece = w(conns.at(i - 1) + h(0.2em) + mats.at(i)) + 0.6em.to-absolute()
-        if width + piece > size.width * slack and ln.len() > 1 {
+        if width + piece > size.width * slack {
           draw-line(ln)
           ln = (conns.at(i - 1), mats.at(i))
           width = piece
@@ -764,8 +763,9 @@
   assert(vars.len() == ncoef, message: "gauss: expected " + str(ncoef) + " variable names.")
   if show-system {
     let nonzero = E.matrix.filter(R => not _row-zero(R))
+    let system = if nonzero.len() == 0 { $0 = 0$ } else { _system(nonzero, vars) }
     align(center, block(above: 0.8em, grid(columns: 2, column-gutter: 0.6em, align: horizon,
-      S.equivalent, _system(nonzero, vars))))
+      S.equivalent, system)))
   }
   let pnames = range(sol.params.len()).map(i => _params.at(i, default: "lambda_" + str(i + 1)))
   let lhs = "(" + vars.join(", ") + ")"
@@ -814,7 +814,7 @@
   let S = _i18n.at(lang, default: _i18n.en)
   let E = _eliminate(aug.map(r => r.map(_tofrac)), n, style: style, simplify: simplify,
     proportional: proportional, method: "gauss-jordan", pivot-rule: pivot)
-  let rA = E.pivots.len()
+  let rA = _ranks(E, n).at(0)
   let A = eval(name, mode: "math")
   if rA < n {
     let rk = eval("\"" + S.rank + "\"(" + name + ")", mode: "math")

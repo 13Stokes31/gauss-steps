@@ -26,13 +26,13 @@
   M
 }
 
-#let _is-echelon(M, ncoef, pivots) = {
+#let _is-echelon(M, ncols, pivots) = {
   let last = -1
   for (r, R) in M.enumerate() {
-    let lead = range(ncoef).find(j => not lib._fzero(R.at(j)))
+    let lead = range(ncols).find(j => not lib._fzero(R.at(j)))
     if lead == none {
-      // every later row must also be zero in the coefficient part
-      for R2 in M.slice(r) { if not R2.slice(0, ncoef).all(lib._fzero) { return false } }
+      // Every later row must also be zero over the columns being reduced.
+      for R2 in M.slice(r) { if not R2.slice(0, ncols).all(lib._fzero) { return false } }
       return pivots.len() == r
     }
     if lead <= last { return false }
@@ -62,7 +62,8 @@
     }
   }
   assert(M == E.matrix, message: "final matrix mismatch")
-  assert(_is-echelon(E.matrix, ncoef, E.pivots), message: "not in echelon form")
+  let pivot-width = if method == "gauss-jordan" { M0.at(0).len() } else { ncoef }
+  assert(_is-echelon(E.matrix, pivot-width, E.pivots), message: "not in echelon form")
   if method == "gauss-jordan" {
     for (r, c) in E.pivots {
       assert(E.matrix.at(r).at(c) == (1, 1), message: "Gauss–Jordan pivot is not 1")
@@ -81,8 +82,8 @@
       assert(after-swap.at(0).at(0) == (1, 1), message: "a row starting with 1 was not brought up")
     }
   }
-  if nrhs > 1 { return (E.pivots.len(), none, none, none, E.matrix) }
   let (rA, rAug) = lib._ranks(E, ncoef)
+  if nrhs > 1 { return (rA, if method == "gauss-jordan" { rAug } else { none }, none, none, E.matrix) }
   if nrhs == 0 { return (rA, rAug, none, none, E.matrix) }
   let sol = lib._solve(E, ncoef)
   if sol.kind != "none" {

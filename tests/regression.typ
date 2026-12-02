@@ -122,3 +122,16 @@ $ A #row-ops($F_1 <-> F_2$, $F_3 -> F_3 + F_1$, $F_2 = 2F_3$, above: 3) B
 
 // 27. pivot: "none" — no swap, starts with F₂ → 3F₂ − F₁
 #gauss(((3, 1, 2, 7), (1, -1, 1, 2), (2, 2, -1, 1)), augmented: true, lang: "es", pivot: "none")
+#pagebreak()
+
+// 28. Zero system: the equivalent equation is 0 = 0 and both unknowns are free.
+#gauss(((0, 0, 0), (0, 0, 0)), augmented: true, lang: "es")
+#pagebreak()
+
+// 29. Inconsistent Gauss–Jordan system: the final matrix is (1 0; 0 1).
+#gauss(((1, 2), (0, 3)), augmented: true, lang: "es", method: "gauss-jordan")
+
+// 30. The first pair does not fit on this page. Start a new line after the first matrix.
+#set page(width: 7cm, height: auto, margin: .5cm)
+#set text(11pt)
+#gauss(((1, 2, -1, 2), (2, -1, 1, 3), (3, 1, 2, 11)), augmented: true, show-result: false)

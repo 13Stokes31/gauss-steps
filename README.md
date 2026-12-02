@@ -75,7 +75,7 @@ floats stop with an error asking for a string instead of being rounded.
 |---------------|--------------|---------|
 | `rows`        | *(required)* | The matrix, one array per row. |
 | `augmented`   | `false`      | `true`: the last column is the right-hand side of a linear system. An integer `k`: the last `k` columns are right-hand sides (e.g. `(A \| I)`). |
-| `method`      | `"gauss"`    | `"gauss"`: row-echelon form. `"gauss-jordan"`: reduced form — zeros above the pivots too, and every pivot made 1 in the **last** step. |
+| `method`      | `"gauss"`    | `"gauss"`: echelon form of the coefficient block. `"gauss-jordan"`: reduced echelon form of the entire matrix, including any right-hand-side columns. |
 | `pivot`       | `"first"`    | When to swap rows for a nicer pivot. `"first"`: only for position (1,1), bringing up a row that starts with **1** if there is one, otherwise going on as it is. `"unit"`: for every pivot, a ±1 if there is one. `"none"`: only when the pivot position is 0. |
 | `style`       | `"integer"`  | `"integer"`: teacher style, integer combinations (`F₂ → 3F₂ − 2F₁`); fractions only at the very end. `"fraction"`: textbook algorithm (`F₂ → F₂ − ⅔F₁`). |
 | `simplify`    | `true`       | Integer style: divide a row by the common factor of its entries (see below). |

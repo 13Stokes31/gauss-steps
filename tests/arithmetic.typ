@@ -108,3 +108,20 @@
 #let _ = check(((5, 7, 1, 0), (-2, 3, 0, 1)), augmented: 2, method: "gauss-jordan")
 #let (rA, rAug, kind, vals, ..) = check(((3, 1, 2, 7), (1, -1, 1, 2), (2, 2, -1, 1)), augmented: true, method: "gauss-jordan")
 #assert(kind == "unique" and vals == ((q("3/4"),), (q("3/4"),), (q(2),)))
+
+// A contradiction supplies a pivot in the right-hand side of the reduced matrix.
+#let (rA, rAug, kind, _, reduced) = check(((1, 2), (0, 3)), augmented: true, method: "gauss-jordan")
+#assert(rA == 1 and rAug == 2 and kind == "none")
+#assert(reduced == ((1, 0), (0, 1)).map(R => R.map(q)))
+
+// Multiple right-hand sides can supply several pivots without changing rank(A).
+#let (rA, rAug, _, _, reduced) = check(((1, 2, 4), (0, 3, 0), (0, 0, 5)), augmented: 2, method: "gauss-jordan")
+#assert(rA == 1 and rAug == 3)
+#assert(reduced == ((1, 0, 0), (0, 1, 0), (0, 0, 1)).map(R => R.map(q)))
+
+// In a narrow column the first matrix fits, but the first pair does not.
+#context {
+  let automatic = block(width: 6cm, lib.gauss(S, augmented: true, show-result: false))
+  let one-per-line = block(width: 6cm, lib.gauss(S, augmented: true, show-result: false, per-line: 1))
+  assert.eq(measure(automatic).height, measure(one-per-line).height)
+}

@@ -29,14 +29,15 @@ Only Python 3 (standard library) and Typst are required. The runner checks:
   original system.
 - 120 reproducible random inverses (orders 1–4, a quarter of them singular),
   Gauss–Jordan on `(A | I)`, against Gauss–Jordan written with `Fraction`.
-- Gauss–Jordan invariants: every pivot is 1 with zeros above and below it, and
-  in integer style no fraction appears before the last step. Pivot rule
+- Gauss–Jordan invariants: every pivot is 1 with zeros above and below it,
+  including pivots in right-hand-side columns. In integer style no fraction
+  appears before the last step. Pivot rule
   `"first"`: whenever some row starts with 1, the matrix has a 1 at (1,1) after
   the first step.
 - `tests/arithmetic.typ` also checks the pivot rules, the exact steps of the
   bank inverse `(5 7; −2 3)`, the proportional-row shortcut (`F₃ = 2F₂`),
   the staircase paths passed to `final`, and `row-ops` with three operations.
-- Compilation of all 27 pages of `tests/regression.typ` and the gallery examples.
+- Compilation of all 30 pages of `tests/regression.typ` and the gallery examples.
 - 20 expected failures, each checked by its error message.
 
 The complete suite has been verified with Typst 0.14 and 0.15.
@@ -95,6 +96,12 @@ Then check, page by page:
 - [ ] **Gauss–Jordan system** — `F₁ ↔ F₂` first (a 1 to position 1,1); fractions
   only in the last arrow; solution `(3/4, 3/4, 2)`.
 - [ ] **`pivot: "none"`** — no swap; starts with `F₂ → 3F₂ − F₁`.
+- [x] **Zero system** displays `0 = 0` as the equivalent equation and two free
+  variables as the solution.
+- [x] **Inconsistent Gauss–Jordan system** ends at `(1 0; 0 1)`, reports ranks 1
+  and 2, and omits the solution line.
+- [x] **Narrow page** starts a new line after the first matrix. All numbers and
+  step annotations fit between the margins.
 
 ## Gallery
 
