@@ -9,4 +9,4 @@ repository = "https://github.com/13Stokes31/gauss-steps"
 keywords = ["gauss", "gaussian-elimination", "matrix", "linear-system", "rank", "algebra", "education"]
 categories = ["visualization"]
 compiler = "0.14.0"
-exclude = ["tests", "gallery", "TESTING.md", ".gitignore"]
+exclude = ["tests", "gallery", "TESTING.md", "install.sh", ".gitignore"]
